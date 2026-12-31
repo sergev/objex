@@ -88,19 +88,23 @@ compiler, and the runtime author gets full control over semantics.
 
 ## Status
 
-The runtime boundary is captured and tested, and the semantics are
-designed. The runtime in [runtime/](runtime/) and the library in
-[lib/](lib/) run Objective-C programs with the usual meaning so far:
+The runtime in [runtime/](runtime/) and the library in [lib/](lib/) run
+programs with the new meaning, in part:
 
 - objects as headerless rows in per-class tables, with the class found
-  from the address and the reference counts kept beside the rows;
-- message sending, categories, `+load` and `+initialize`;
-- ARC, `__weak`, autorelease pools, properties, blocks, exceptions;
-- the root class `Object` and the classes of the literals: `Number`,
-  `String`, `Array`, `Dictionary`.
+  from the address, and reference counts and revisions kept beside the
+  rows;
+- questions remembered with what they consulted, and asked again only
+  when that has changed; answers that come out the same stop the work;
+- changes, moments, keepers, and faults for a change inside a question
+  or a question that asks itself;
+- under it, the usual machinery: categories, ARC, `__weak`, blocks,
+  exceptions, and the literals' classes `Number`, `String`, `Array`,
+  `Dictionary`.
 
-The new meaning (questions, changes, moments, worlds) comes next. Not
-supported: Objective-C++, threads, and targets other than aarch64 Linux.
+Still to come: undoing a failed change, worlds, Values made one by
+content, deferred changes. Not supported: Objective-C++, threads, and
+targets other than aarch64 Linux.
 
 `make test` runs two kinds of tests:
 

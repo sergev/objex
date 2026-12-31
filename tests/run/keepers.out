@@ -1,0 +1,28 @@
+  sum 0
+  a is even
+a.value = 1
+  sum 1
+  a is odd
+a.value = 3 (still odd)
+  sum 3
+b.value = 10
+  sum 13
+the same value again (sum read b itself, so it runs)
+  sum 13
+one moment, three changes
+  (the moment is still open)
+  sum 16
+  a is even
+a moment that leaves no difference
+  sum 16
+  label shows 8
+a.value = 7
+  sum 19
+  a is odd
+  label shows 14
+stop the sum
+b changed, a.value = 8
+  a is even
+  label shows 16
+fault: keepers go on waking each other (after 102 rounds)
+then 0

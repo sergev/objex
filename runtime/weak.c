@@ -67,8 +67,17 @@ void objc_destroyWeak(id *slot)
     *slot = 0;
 }
 
-id objc_loadWeakRetained(id *slot) { return objc_retain(*slot); }
-id objc_loadWeak(id *slot) { return objc_autorelease(objc_retain(*slot)); }
+id objc_loadWeakRetained(id *slot)
+{
+    objex_consult(*slot);
+    return objc_retain(*slot);
+}
+
+id objc_loadWeak(id *slot)
+{
+    objex_consult(*slot);
+    return objc_autorelease(objc_retain(*slot));
+}
 void objc_copyWeak(id *dst, id *src) { objc_initWeak(dst, *src); }
 
 void objc_moveWeak(id *dst, id *src)

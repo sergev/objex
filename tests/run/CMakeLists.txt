@@ -45,7 +45,7 @@ set(OBJEX_RUN "${run_default}" CACHE STRING "Command that runs a static aarch64 
 # frames, so it has unwind tables.
 set(RUNTIME_DIR ${CMAKE_SOURCE_DIR}/runtime)
 set(runtime_sources util.c heap.c class.c load.c arc.c weak.c property.c block.c
-    exception.c misc.c api.c msgsend_aarch64.S)
+    exception.c misc.c api.c kept.c msgsend_aarch64.S)
 set(runtime_objects)
 foreach(src ${runtime_sources})
     set(obj ${RUN_DIR}/runtime_${src}.o)
@@ -63,7 +63,7 @@ set(objc ${OBJC_CLANG} -x objective-c -target aarch64-unknown-linux-gnu
 
 # The library. It counts references itself: no ARC.
 set(LIB_DIR ${CMAKE_SOURCE_DIR}/lib)
-set(lib_sources Object.m Number.m String.m Array.m Dictionary.m)
+set(lib_sources Object.m Number.m String.m Array.m Dictionary.m World.m)
 foreach(src ${lib_sources})
     set(obj ${RUN_DIR}/lib_${src}.o)
     add_custom_command(OUTPUT ${obj}
@@ -71,6 +71,12 @@ foreach(src ${lib_sources})
         DEPENDS ${LIB_DIR}/${src} ${LIB_DIR}/objex.h ${LIB_DIR}/private.h)
     list(APPEND runtime_objects ${obj})
 endforeach()
+
+# The part of the runtime that is written in Objective-C.
+add_custom_command(OUTPUT ${RUN_DIR}/runtime_frame.m.o
+    COMMAND ${objc} -O2 -g -c ${RUNTIME_DIR}/frame.m -o ${RUN_DIR}/runtime_frame.m.o
+    DEPENDS ${RUNTIME_DIR}/frame.m)
+list(APPEND runtime_objects ${RUN_DIR}/runtime_frame.m.o)
 
 # run_test(NAME [SOURCE file] [FLAGS flag...] [FAILS]): compiles the source
 # (NAME.m by default) with ARC and the flags, and expects NAME.out. With
@@ -111,6 +117,10 @@ run_test(blocks)
 run_test(blocks_O2 SOURCE blocks.m FLAGS -O2)
 run_test(exceptions FLAGS -fobjc-arc-exceptions)
 run_test(literals)
+run_test(kept)
+run_test(kept_O2 SOURCE kept.m FLAGS -O2)
+run_test(keepers)
+run_test(rules FLAGS -fobjc-arc-exceptions)
 run_test(fault_no_method SOURCE faults.m FLAGS -DCASE=1 FAILS)
 run_test(fault_uncaught SOURCE faults.m FLAGS -DCASE=2 FAILS)
 run_test(fault_dead SOURCE faults.m FLAGS -DCASE=3 FAILS)

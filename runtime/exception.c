@@ -1,6 +1,8 @@
 // Exceptions (docs/ObjC_Runtime.md §9): @throw, the handlers' entry and
 // exit, and the personality that finds a function's handler from its
 // LSDA. Unwinding itself is the C++ ABI unwinder's (libunwind).
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unwind.h>
@@ -28,21 +30,44 @@ static void cleanup(_Unwind_Reason_Code reason, struct _Unwind_Exception *e)
     free(ex);
 }
 
-static void not_caught(struct exception *ex, _Unwind_Reason_Code code)
+__attribute__((noreturn)) static void not_caught(struct exception *ex, _Unwind_Reason_Code code)
 {
     Class cls = ex->object ? objex_class_of(ex->object) : 0;
+    if (cls && cls == objex_class_named("Fault"))
+        objex_fault("fault: %s", *(char **)ex->object);
     objex_fault("uncaught exception of class %s (unwinder code %d)", cls ? cls->name : "nil",
                 (int)code);
 }
 
-void objc_exception_throw(id object)
+void objex_throw_owned(id object)
 {
     struct exception *ex = calloc(1, sizeof *ex);
     ex->unwind.exception_class = exception_class;
     ex->unwind.exception_cleanup = cleanup;
-    ex->object = objc_retain(object);
+    ex->object = object;
     ex->in_flight = 1;
     not_caught(ex, _Unwind_RaiseException(&ex->unwind));
+}
+
+void objex_throw(id object) { objex_throw_owned(objc_retain(object)); }
+void objc_exception_throw(id object) { objex_throw_owned(objc_retain(object)); }
+
+// A fault: an exception the runtime throws for a broken rule of the
+// language (docs/Semantics.md). The library's class Fault has one ivar,
+// the text.
+void objex_throw_fault(const char *fmt, ...)
+{
+    char text[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    Class cls = objex_class_named("Fault");
+    if (!cls)
+        objex_fault("%s", text);
+    id fault = objex_alloc(cls);
+    *(char **)fault = strdup(text);
+    objex_throw_owned(fault);
 }
 
 // The end of a @finally reached by an exception: the exception goes on.

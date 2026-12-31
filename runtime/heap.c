@@ -63,6 +63,7 @@ id objex_alloc(Class cls)
     struct side *s = side_of(row);
     s->rc = 1;
     s->flags = 0;
+    s->rev = s->born = ++objex_stamp;
     return row;
 }
 
@@ -72,6 +73,7 @@ void objex_free_row(id obj)
     struct side *s = side_of(obj);
     s->rc = 0;
     s->flags = 0;
+    s->rev = s->born = 0;
     *(void **)obj = info->free;
     info->free = obj;
 }

@@ -8,9 +8,11 @@ Objective-C and the compiled code is what
 new. References written R§6.1 point into that document; plain §6 is a
 section of this one.
 
-The runtime does not have this meaning yet: so far it runs programs the
-usual way, on the object layout of §4. The document is the design it is
-being built to, and §14 lists what is still open.
+The runtime in [runtime/](../runtime/) has this meaning in part. Done:
+objects (§4), questions and changes (§5), remembering (§6), the rule of
+§7, moments (§8), failed questions (§9), keepers (§10). Not yet: undoing
+a failed change (§9), deferred changes (§8), Values made one by content
+(§11), worlds (§12). §14 lists what is still open in the design.
 
 ## 1. The idea
 
@@ -143,6 +145,10 @@ The methods of the families `alloc`, `new`, `copy`, `mutableCopy` and
 questions: each call makes or fills a new object, and the runtime never
 remembers their results.
 
+So a method that must give a new object each time has to be a
+constructor. `+[Node named:]` is a question: asked twice with the same
+name, it may answer with the same node. `+[Node newNamed:]` makes two.
+
 `nil` answers every question with zero and ignores every change. A `super`
 send is part of the message that makes it: the runtime treats the two as
 one (R§6.3).
@@ -178,13 +184,25 @@ again.
 Objects are equal when they are the same object. For Values (§11) that is
 the same as equal content.
 
+**Arguments.** Two questions are the same when the receiver, the selector
+and the arguments are the same: numbers by value, objects by identity.
+An object that has died is not the same as a later one at its address.
+
 **Never remembered:**
 
 - constructors (§5);
 - a variadic method, and a method with an argument the runtime cannot
-  compare: a C pointer, a C string, an array, a union;
+  compare: a C pointer, a C string, a struct, an array;
+- a method with more than six integer or object arguments, or more than
+  eight floating ones;
+- a getter the compiler wrote for a property: it only reads an ivar;
+- the methods of Values (§11) and of `Object`: a Value cannot change, and
+  `Object` answers from the object's identity alone;
 - an answer that consulted a dirty object. It is worked out each time
   until the moment ends.
+
+Every other question is remembered. The runtime may come to remember
+fewer; a program cannot tell.
 
 ## 7. A question changes nothing
 
@@ -207,7 +225,9 @@ a change, and every answer that consulted it becomes untrue in the usual
 way.
 
 A question that, while being answered, asks itself with the same receiver
-and arguments is a fault.
+and arguments is a fault. So is making a keeper (§10) inside a question.
+
+A fault is an exception of class `Fault`, with the reason in its `text`.
 
 ## 8. Moments
 
@@ -266,9 +286,15 @@ every moment that changed an object the block consulted. Dependencies are
 recorded as for a question. A keeper is not a question: it may send
 changes. They form the next moment, which may wake other keepers.
 
-`keep:` answers an object; the keeper runs until that object is released.
-If keepers go on waking each other past a limit of rounds, the runtime
-faults.
+`keep:` answers a `Keeper`. The block is kept until the keeper is sent
+`stop`; releasing the `Keeper` does not end it. If keepers go on waking
+each other past a limit of 100 rounds, the runtime stops those that are
+still not true, and faults.
+
+A keeper runs again when an object it consulted has a new revision, even
+if the change left the object as it was. A keeper that asks a question is
+woken by a new answer only: in §3 the keeper asks `cart.total`, and a
+change of an item that leaves the total alone does not run it.
 
 ## 11. Values
 
@@ -370,8 +396,10 @@ How the runtime does this:
 - **Calls that return to the runtime.** To remember an answer, and to end
   a moment made of one change, `objc_msgSend` must get control when the
   method returns. For those sends it calls the method from a frame of its
-  own, with the arguments copied by the sizes in the method's types. All
-  other sends jump to the method as usual.
+  own, with the arguments placed as the method's types say. All other
+  sends jump to the method as usual. A change with arguments the runtime
+  cannot place (a struct by value, a variadic list) is entered by a jump
+  too; its moment ends at the next message sent from above it.
 - **Checking an answer.** An answer is stored with the list of objects
   and revisions it consulted, and with the answers it was derived from. A
   counter of moments lets the runtime skip the check when nothing has
@@ -380,11 +408,12 @@ How the runtime does this:
 ## 14. Open
 
 - **Cost.** Every send inside a question records a dependency, and a
-  remembered question pays a lookup. Which questions to remember is
-  undecided: the first rule will be hand-written getters of `readonly`
-  properties and methods that take more time than the lookup. A strict
-  mode that treats every question as remembered makes the fault of §7
-  certain, for testing.
+  remembered question pays a lookup. The runtime now remembers every
+  question it can (§6), which makes the fault of §7 certain but is more
+  than pays off. A rule that leaves out the cheap ones is to be found by
+  measuring.
+- **Memory.** A remembered answer lives as long as its receiver, and an
+  answer that is an object keeps that object alive.
 - **Grain.** A change makes the whole receiver dirty, so questions about
   its other properties are asked again. They give the same answers, and
   the work stops there (§6); whether that is cheap enough is to be

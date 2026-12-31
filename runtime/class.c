@@ -43,7 +43,7 @@ void objex_register_class(Class cls)
 {
     if (cls->extra_data)
         return;
-    new_info(cls, 0);
+    new_info(cls, 0)->state.rev = ++objex_stamp;
     new_info(cls->isa, 1);
     objex_name_class(cls->name, cls);
     // The compiler leaves the metaclass's links null (§5.1). Class methods
@@ -125,18 +125,25 @@ SEL objex_sel(const char *name)
 
 // The method cls itself defines under this unique name, categories
 // included; null if none.
-IMP objex_own_method(Class cls, const char *name)
+static struct objc_method *own_method(Class cls, const char *name)
 {
     for (struct objc_method_list *l = cls->methods; l; l = l->next)
         for (int i = 0; i < l->count; i++)
             if (l->methods[i].sel->name == name)
-                return l->methods[i].imp;
+                return &l->methods[i];
     return 0;
+}
+
+IMP objex_own_method(Class cls, const char *name)
+{
+    struct objc_method *m = own_method(cls, name);
+    return m ? m->imp : 0;
 }
 
 static size_t cache_slot(const char *name) { return ((uintptr_t)name >> 3) * 0x9E3779B97F4A7C15u >> 24; }
 
-static void cache_add(struct class_info *info, const char *name, IMP imp)
+static struct cache_entry *cache_add(struct class_info *info, const char *name, IMP imp,
+                                     struct method_info *m)
 {
     if (!info->cache || (info->cache_count + 1) * 2 > info->cache_mask + 1) {
         struct cache_entry *old = info->cache;
@@ -146,7 +153,7 @@ static void cache_add(struct class_info *info, const char *name, IMP imp)
         info->cache_count = 0;
         for (size_t i = 0; i < n; i++)
             if (old[i].name)
-                cache_add(info, old[i].name, old[i].imp);
+                cache_add(info, old[i].name, old[i].imp, old[i].m);
         free(old);
     }
     size_t i = cache_slot(name) & info->cache_mask;
@@ -154,30 +161,56 @@ static void cache_add(struct class_info *info, const char *name, IMP imp)
         i = (i + 1) & info->cache_mask;
     info->cache[i].name = name;
     info->cache[i].imp = imp;
+    info->cache[i].m = m;
     info->cache_count++;
+    return &info->cache[i];
 }
 
-IMP objex_class_lookup(Class cls, SEL op)
+// The method a class answers a selector with, and what the runtime knows
+// of it; null if there is none. The result holds until the next lookup.
+static const struct cache_entry *find_method(Class cls, SEL op)
 {
     struct class_info *info = info_of(cls);
     const char *name = op->name;
-    if (info && info->cache) {
+    if (!info)
+        return 0;
+    if (info->cache) {
         for (size_t i = cache_slot(name) & info->cache_mask;; i = (i + 1) & info->cache_mask) {
             if (info->cache[i].name == name)
-                return info->cache[i].imp;
+                return &info->cache[i];
             if (!info->cache[i].name)
                 break;
         }
     }
     for (Class c = cls; c; c = c->super_class) {
-        IMP imp = objex_own_method(c, name);
-        if (imp) {
-            if (info)
-                cache_add(info, name, imp);
-            return imp;
-        }
+        struct objc_method *m = own_method(c, name);
+        if (m)
+            return cache_add(info, name, m->imp, objex_describe(c, m));
     }
     return 0;
+}
+
+IMP objex_class_lookup(Class cls, SEL op)
+{
+    const struct cache_entry *e = find_method(cls, op);
+    return e ? e->imp : 0;
+}
+
+// Whether instances of the class are Values (docs/Semantics.md §11).
+int objex_is_value(Class cls)
+{
+    struct class_info *info = info_of(cls);
+    if (!info)
+        return 0;
+    if (!info->value_known) {
+        for (Class c = cls; c && !info->value; c = c->super_class)
+            for (struct objc_protocol_list *l = c->protocols; l && !info->value; l = l->next)
+                for (int64_t i = 0; i < l->count; i++)
+                    if (!strcmp(l->list[i]->name, "Value"))
+                        info->value = 1;
+        info->value_known = 1;
+    }
+    return info->value;
 }
 
 // Categories loaded later change what a class answers.
@@ -246,8 +279,8 @@ Class objex_class_of(id obj)
     return *(Class *)obj;
 }
 
-// Called by objc_msgSend with a non-nil receiver: the method to jump to.
-IMP objex_lookup(id receiver, SEL op)
+// The method a non-nil receiver answers a selector with.
+const struct cache_entry *objex_lookup(id receiver, SEL op)
 {
     Class cls = objex_class_of(receiver);
     struct class_info *info = info_of(cls);
@@ -257,10 +290,10 @@ IMP objex_lookup(id receiver, SEL op)
         if (!self->meta && !self->initialized)
             initialize((Class)receiver);
     }
-    IMP imp = objex_class_lookup(cls, op);
-    if (!imp)
+    const struct cache_entry *e = find_method(cls, op);
+    if (!e)
         objex_fault("no method %c[%s %s]", info && info->meta ? '+' : '-', cls->name, op->name);
-    return imp;
+    return e;
 }
 
 static id nil_method(void) { return 0; }
@@ -280,7 +313,7 @@ id objex_send(id receiver, const char *name)
     if (!receiver)
         return 0;
     SEL sel = objex_sel(name);
-    return ((id (*)(id, SEL))objex_lookup(receiver, sel))(receiver, sel);
+    return ((id (*)(id, SEL))objex_lookup(receiver, sel)->imp)(receiver, sel);
 }
 
 // +load of a class and of its categories, superclass first.

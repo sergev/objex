@@ -42,6 +42,24 @@ __attribute__((objc_root_class))
 - (const char *)name;
 @end
 
+// A block the runtime keeps true (docs/Semantics.md §10).
+@interface Keeper : Object
+// The block runs no more.
+- (void)stop;
+@end
+
+@interface World : Object
+// Runs the block now, and again after every moment that changed an object
+// the block consulted, until the keeper is stopped.
++ (Keeper *)keep:(void (^)(void))block;
+@end
+
+// What the runtime throws when a rule of the language is broken: a change
+// inside a question, a question that asks itself.
+@interface Fault : Object
+@property (readonly) const char *text;
+@end
+
 // The compiler fixes the names of the literals' classes. In programs they
 // go by the shorter names.
 @class NSNumber, NSArray, NSDictionary;

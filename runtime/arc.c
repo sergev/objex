@@ -61,6 +61,10 @@ static void dealloc(id obj)
     s->flags |= SIDE_DYING;
     s->rc = 1;
     objex_weak_clear(obj);
+    if (s->flags & SIDE_ASKED)
+        objex_forget(obj);
+    if (s->flags & SIDE_SEEN)
+        objex_died();
 
     SEL sel = objex_sel("dealloc");
     IMP imp = objex_class_lookup(cls, sel);
@@ -122,22 +126,43 @@ id objc_autorelease(id obj)
     return obj;
 }
 
-// The token is the depth of the pool, plus one so that it is never null.
+// @autoreleasepool (§7.4) is a moment (docs/Semantics.md §8). Each open
+// pool has a mark: the number of autoreleased objects below it. The token
+// is the pool's depth, plus one so that it is never null.
+static size_t *marks;
+static size_t mark_count, mark_cap;
+
 void *objc_autoreleasePoolPush(void)
 {
+    objex_moment_poll(__builtin_frame_address(0));
     settle();
-    return (void *)(pool_count + 1);
+    if (mark_count == mark_cap) {
+        mark_cap = mark_cap ? mark_cap * 2 : 16;
+        marks = realloc(marks, mark_cap * sizeof *marks);
+    }
+    marks[mark_count++] = pool_count;
+    objex_moment_begin();
+    return (void *)mark_count;
 }
 
+// Ends the pool of the token and the pools opened inside it: an
+// exception may have passed their pops by (§7.4).
 void objc_autoreleasePoolPop(void *token)
 {
-    size_t mark = (size_t)token - 1;
+    size_t depth = (size_t)token - 1;
+    if (depth >= mark_count)
+        return;
+    size_t mark = marks[depth];
     settle();
     // A release may autorelease more: go on until the mark is reached.
     while (pool_count > mark) {
         objc_release(pool[--pool_count]);
         settle();
     }
+    size_t ended = mark_count - depth;
+    mark_count = depth;
+    while (ended--)
+        objex_moment_end();
 }
 
 id objc_autoreleaseReturnValue(id obj)

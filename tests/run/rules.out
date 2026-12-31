@@ -1,0 +1,26 @@
+fault: a change inside a question: -[Model setSeed:]; seed still 21
+built 42, same object 1, ran 1
+built again 60, a new object 1, ran 2
+fault: a question asks itself: -[Model loop]
+loop without the ring 1
+failed with -3, same exception 1, ran 1
+failed with -3, same exception 1, ran 1
+failed with -3, same exception 1, ran 1
+risky 40, ran 2
+stats 4 2 2 / 4 2 2, ran 1; pair 4 4.5 / 4 4.5
+viaList 6, ran 2
+viaList 6, ran 4
+nextBoxed 4, ran 1
+nextBoxed 4, ran 2 (only boxed)
+nextBoxed 5, ran 4 (both)
+part weight 3
+part weight 4
+part weight 0, live parts 2
+watching 1
+watching 0
+weigh 51 51, ran 1
+weigh 52, ran 2, same address 1
+stats of a new model 0, ran 1
+stats of a new model 1, ran 2
+stats of a new model 2, ran 3
+live parts 2

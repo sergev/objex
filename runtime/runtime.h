@@ -21,10 +21,15 @@
 struct side {
     uint32_t rc;    // reference count; 0: the row is free
     uint32_t flags; // SIDE_*
+    uint64_t rev;   // the revision: names the object's present state
+    uint64_t born;  // the stamp of its creation
 };
 enum {
     SIDE_WEAK = 1,  // some __weak variable refers to the object
     SIDE_DYING = 2, // being deallocated
+    SIDE_DIRTY = 4, // changed in the open moment: has no revision
+    SIDE_ASKED = 8, // some remembered answer is about the object
+    SIDE_SEEN = 16, // some answer consulted the object
 };
 
 struct chunk {
@@ -57,9 +62,12 @@ void objex_free_row(id obj);
 
 // ---- Classes (class.c) ----
 
+struct method_info; // kept.c
+
 struct cache_entry {
     const char *name;
     IMP imp;
+    struct method_info *m;
 };
 
 // The runtime's part of a class, in its extra_data. Metaclasses have one
@@ -68,6 +76,8 @@ struct class_info {
     Class cls;
     uint32_t size, stride, align; // of an instance
     uint8_t meta, realized, initialized, loaded, destruct_known;
+    uint8_t value_known, value; // whether the class adopts Value
+    struct side state;    // of the class object, which can change too
     IMP destruct;         // the class's own .cxx_destruct
     void *free;           // free rows, linked through their first word
     struct chunk *chunk;  // the chunk being filled
@@ -83,7 +93,8 @@ Class objex_class_of(id obj);
 Class objex_class_named(const char *name);
 void objex_name_class(const char *name, Class cls);
 IMP objex_class_lookup(Class cls, SEL op); // null if there is no method
-IMP objex_lookup(id receiver, SEL op);
+const struct cache_entry *objex_lookup(id receiver, SEL op);
+int objex_is_value(Class cls);
 IMP objex_own_method(Class cls, const char *name);
 void objex_flush_caches(void);
 void objex_call_load(Class cls);
@@ -108,6 +119,36 @@ void map_put(struct map *m, uintptr_t key, uintptr_t val);
 void map_remove(struct map *m, uintptr_t key);
 
 void objex_fault(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
+
+// ---- Questions and changes (kept.c) ----
+
+extern uint64_t objex_stamp; // the last stamp given: to a birth, a revision, an answer
+
+struct method_info *objex_describe(Class owner, struct objc_method *method);
+void objex_forget(id obj);
+void objex_died(void);
+void objex_consult(id obj);
+void objex_moment_begin(void);
+void objex_moment_end(void);
+void objex_moment_poll(void *sp);
+
+// What an object's state is kept in: its side entry, or for a class its
+// info. Null for objects that cannot change: constant strings, small
+// strings, protocols, blocks.
+static inline struct side *state_of(id obj)
+{
+    if (is_tagged(obj))
+        return 0;
+    if (in_heap(obj))
+        return chunk_of(obj) ? side_of(obj) : 0;
+    Class isa = *(Class *)obj;
+    struct class_info *meta = isa ? isa->extra_data : 0;
+    return meta && meta->meta ? &info_of((Class)obj)->state : 0;
+}
+
+void objex_throw(id object) __attribute__((noreturn));       // retains the object
+void objex_throw_owned(id object) __attribute__((noreturn)); // takes the caller's reference
+void objex_throw_fault(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
 // ---- Lifetime (arc.c, weak.c, block.c) ----
 

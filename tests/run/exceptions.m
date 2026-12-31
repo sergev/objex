@@ -9,11 +9,11 @@ void objc_autoreleasePoolPop(void *);
 
 @interface Error : Object
 @property (nonatomic) int code;
-+ (instancetype)code:(int)code;
++ (instancetype)newWithCode:(int)code;
 - (void)raise;
 @end
 @implementation Error
-+ (instancetype)code:(int)code
++ (instancetype)newWithCode:(int)code
 {
     Error *e = [self new];
     e.code = code;
@@ -40,13 +40,13 @@ static void thrower(int kind)
     Guard *g = [Guard new];   // released while unwinding
     (void)g;
     if (kind == 1)
-        @throw [Error code:1];
+        @throw [Error newWithCode:1];
     if (kind == 2)
-        @throw [Special code:2];
+        @throw [Special newWithCode:2];
     if (kind == 3)
         @throw @"a string";
     if (kind == 4)
-        [[Error code:4] raise];   // thrown from inside a method
+        [[Error newWithCode:4] raise];   // thrown from inside a method
 }
 
 static void try(int kind)
@@ -113,7 +113,7 @@ int main(void)
         @try {
             thrower(1);
         } @catch (Error *e) {
-            @throw [Special code:e.code + 10];
+            @throw [Special newWithCode:e.code + 10];
         }
     } @catch (Error *e) {
         printf("replaced: %d\n", e.code);
