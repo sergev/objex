@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330">
+<rect width="760" height="330" fill="white"/>
+<text x="130" y="22" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#333333" text-anchor="middle" font-weight="bold">objc_msgSend</text>
+<rect x="10" y="36" width="240" height="50" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="130" y="57.01" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">objc_msgSend(self,</text>
+<text x="130" y="75.14" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  &amp;sel, args...)</text>
+<rect x="10" y="106" width="240" height="67" rx="3" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.3"/>
+<text x="130" y="126.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">objc_msgSend:</text>
+<text x="130" y="144.57" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">finds the IMP,</text>
+<text x="130" y="162.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">jumps to it</text>
+<line x1="130" y1="86" x2="130" y2="100.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="130,106 127.27,99.55 132.73,99.55" fill="#333333" stroke="none" stroke-width="1"/>
+<rect x="10" y="193" width="240" height="67" rx="3" fill="#fff2cc" stroke="#d6b656" stroke-width="1.3"/>
+<text x="130" y="213.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">method(self, _cmd,</text>
+<text x="130" y="231.57" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  args...)</text>
+<text x="130" y="249.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">returns to caller</text>
+<line x1="130" y1="173" x2="130" y2="187.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="130,193 127.27,186.55 132.73,186.55" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="380" y="22" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#333333" text-anchor="middle" font-weight="bold">objc_msg_lookup_sender</text>
+<rect x="260" y="36" width="240" height="67" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="380" y="56.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">slot = lookup_sender(</text>
+<text x="380" y="74.58" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  &amp;receiver, &amp;sel,</text>
+<text x="380" y="92.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  sender)</text>
+<rect x="260" y="123" width="240" height="67" rx="3" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.3"/>
+<text x="380" y="143.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">returns a slot:</text>
+<text x="380" y="161.57" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">{ptr, ptr, ptr,</text>
+<text x="380" y="179.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle"> i32, IMP}</text>
+<line x1="380" y1="103" x2="380" y2="117.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="380,123 377.27,116.55 382.73,116.55" fill="#333333" stroke="none" stroke-width="1"/>
+<rect x="260" y="210" width="240" height="67" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="380" y="230.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">imp = slot-&gt;field4</text>
+<text x="380" y="248.57" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">imp(receiver, &amp;sel,</text>
+<text x="380" y="266.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">    args...)</text>
+<line x1="380" y1="190" x2="380" y2="204.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="380,210 377.27,203.55 382.73,203.55" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="630" y="22" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#333333" text-anchor="middle" font-weight="bold">[super m]</text>
+<rect x="510" y="36" width="240" height="67" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="630" y="56.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">s = {self, cls}</text>
+<text x="630" y="74.58" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">imp = lookup_super(</text>
+<text x="630" y="92.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  &amp;s, &amp;sel)</text>
+<rect x="510" y="123" width="240" height="67" rx="3" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.3"/>
+<text x="630" y="143.45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">returns the IMP</text>
+<text x="630" y="161.57" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">of m, found</text>
+<text x="630" y="179.7" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">from cls</text>
+<line x1="630" y1="103" x2="630" y2="117.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="630,123 627.27,116.55 632.73,116.55" fill="#333333" stroke="none" stroke-width="1"/>
+<rect x="510" y="210" width="240" height="50" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="630" y="231.01" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">imp(self, &amp;sel,</text>
+<text x="630" y="249.14" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">    args...)</text>
+<line x1="630" y1="190" x2="630" y2="204.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="630,210 627.27,203.55 632.73,203.55" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="380" y="318" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">aarch64, x86_64: objc_msgSend.  riscv64: lookup_sender.  All: lookup_super.</text>
+</svg>

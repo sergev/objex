@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="250" viewBox="0 0 700 250">
+<rect width="700" height="250" fill="white"/>
+<rect x="10" y="20" width="270" height="60" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="145" y="46.01" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">objc_msgSend(o,</text>
+<text x="145" y="64.14" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  &amp;.objc_selector_m:_…)</text>
+<rect x="10" y="130" width="270" height="60" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="145" y="156.01" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">method list entry</text>
+<text x="145" y="174.14" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">{imp, &amp;selector, types}</text>
+<text x="360" y="63" font-family="Menlo, Courier, monospace" font-size="15.5" fill="#333333" text-anchor="start" font-weight="bold">.objc_selector_m:_i20\1:8i16</text>
+<rect x="360" y="70" width="140" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="366" y="88.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">name</text>
+<text x="508" y="88.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">→ "m:"</text>
+<rect x="360" y="96" width="140" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="366" y="114.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">types</text>
+<text x="508" y="114.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">→ "i20@0:8i16"</text>
+<text x="360" y="160" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">section __objc_selectors,</text>
+<text x="360" y="178.12" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">linkonce_odr hidden, comdat;</text>
+<text x="360" y="196.25" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">untyped form: types = null;</text>
+<text x="360" y="214.38" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">in symbol names @ is \1</text>
+<line x1="280" y1="50" x2="354.76" y2="78.03" stroke="#333333" stroke-width="1.2"/>
+<polygon points="360,80 353.01,80.29 354.92,75.18" fill="#333333" stroke="none" stroke-width="1"/>
+<line x1="280" y1="160" x2="355.79" y2="93.69" stroke="#333333" stroke-width="1.2"/>
+<polygon points="360,90 356.94,96.3 353.35,92.19" fill="#333333" stroke="none" stroke-width="1"/>
+</svg>

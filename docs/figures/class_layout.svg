@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="0 0 760 500">
+<rect width="760" height="500" fill="white"/>
+<text x="34" y="47" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">0</text>
+<text x="34" y="73" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">8</text>
+<text x="34" y="99" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">16</text>
+<text x="34" y="125" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">24</text>
+<text x="34" y="151" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">32</text>
+<text x="34" y="177" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">40</text>
+<text x="34" y="203" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">48</text>
+<text x="34" y="229" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">56</text>
+<text x="34" y="255" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">64</text>
+<text x="34" y="281" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">72</text>
+<text x="34" y="307" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">80</text>
+<text x="34" y="333" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">88</text>
+<text x="34" y="359" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">96</text>
+<text x="34" y="385" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">104</text>
+<text x="34" y="411" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">112</text>
+<text x="34" y="437" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">120</text>
+<text x="34" y="463" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="end">128</text>
+<text x="40" y="23" font-family="Menlo, Courier, monospace" font-size="15.5" fill="#333333" text-anchor="start" font-weight="bold">struct objc_class</text>
+<rect x="40" y="30" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="48.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">isa</text>
+<text x="183" y="48.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">metaclass / null</text>
+<rect x="40" y="56" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="74.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">super_class</text>
+<text x="183" y="74.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">superclass / null</text>
+<rect x="40" y="82" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="100.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">name</text>
+<text x="183" y="100.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">C string</text>
+<rect x="40" y="108" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="126.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">version</text>
+<text x="183" y="126.08" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">0</text>
+<rect x="40" y="134" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="152.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">info</text>
+<text x="183" y="152.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">0 class, 1 metaclass</text>
+<rect x="40" y="160" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="178.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">instance_size</text>
+<text x="183" y="178.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">−(own ivars) / 0</text>
+<rect x="40" y="186" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="204.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">ivars</text>
+<rect x="40" y="212" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="230.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">methods</text>
+<rect x="40" y="238" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="256.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">dtable</text>
+<text x="183" y="256.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="264" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="282.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">cxx_construct</text>
+<text x="183" y="282.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="290" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="308.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">cxx_destruct</text>
+<text x="183" y="308.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="316" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="334.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">subclass_list</text>
+<text x="183" y="334.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="342" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="360.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">sibling_class</text>
+<text x="183" y="360.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="368" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="386.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">protocols</text>
+<rect x="40" y="394" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="412.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">extra_data</text>
+<text x="183" y="412.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">null</text>
+<rect x="40" y="420" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="438.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">abi_version</text>
+<text x="183" y="438.07" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="start">0</text>
+<rect x="40" y="446" width="135" height="26" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1"/>
+<text x="46" y="464.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">properties</text>
+<rect x="535" y="28" width="215" height="76" rx="2" fill="#d5e8d4" stroke="#82b366" stroke-width="1.2"/>
+<text x="535" y="23" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start" font-weight="bold">ivar list (or null)</text>
+<text x="543" y="45" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i32 count</text>
+<text x="543" y="62" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i64 size = 32</text>
+<text x="543" y="79" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">{name, type, &amp;offset,</text>
+<text x="543" y="96" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start"> size, flags}[]</text>
+<line x1="175" y1="199" x2="515" y2="199" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="199" x2="515" y2="66" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="66" x2="529.4" y2="66" stroke="#777777" stroke-width="1"/>
+<polygon points="535,66 528.55,68.73 528.55,63.27" fill="#777777" stroke="none" stroke-width="1"/>
+<rect x="535" y="130" width="215" height="76" rx="2" fill="#d5e8d4" stroke="#82b366" stroke-width="1.2"/>
+<text x="535" y="125" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start" font-weight="bold">method list (or null)</text>
+<text x="543" y="147" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">next = null</text>
+<text x="543" y="164" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i32 count</text>
+<text x="543" y="181" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i64 size = 24</text>
+<text x="543" y="198" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">{imp, sel, types}[]</text>
+<line x1="175" y1="225" x2="515" y2="225" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="225" x2="515" y2="168" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="168" x2="529.4" y2="168" stroke="#777777" stroke-width="1"/>
+<polygon points="535,168 528.55,170.73 528.55,165.27" fill="#777777" stroke="none" stroke-width="1"/>
+<rect x="535" y="232" width="215" height="59" rx="2" fill="#d5e8d4" stroke="#82b366" stroke-width="1.2"/>
+<text x="535" y="227" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start" font-weight="bold">protocol list (or null)</text>
+<text x="543" y="249" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">next = null</text>
+<text x="543" y="266" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i64 count</text>
+<text x="543" y="283" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">protocols[]</text>
+<line x1="175" y1="381" x2="515" y2="381" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="381" x2="515" y2="261.5" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="261.5" x2="529.4" y2="261.5" stroke="#777777" stroke-width="1"/>
+<polygon points="535,261.5 528.55,264.23 528.55,258.77" fill="#777777" stroke="none" stroke-width="1"/>
+<rect x="535" y="317" width="215" height="93" rx="2" fill="#d5e8d4" stroke="#82b366" stroke-width="1.2"/>
+<text x="535" y="312" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start" font-weight="bold">property list (or null)</text>
+<text x="543" y="334" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i32 count</text>
+<text x="543" y="351" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">i32 size = 40</text>
+<text x="543" y="368" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">next = null</text>
+<text x="543" y="385" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start">{name, attrs, type,</text>
+<text x="543" y="402" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="start"> getter, setter}[]</text>
+<line x1="175" y1="459" x2="515" y2="459" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="459" x2="515" y2="363.5" stroke="#777777" stroke-width="1"/>
+<line x1="515" y1="363.5" x2="529.4" y2="363.5" stroke="#777777" stroke-width="1"/>
+<polygon points="535,363.5 528.55,366.23 528.55,360.77" fill="#777777" stroke="none" stroke-width="1"/>
+</svg>

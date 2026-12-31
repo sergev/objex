@@ -1,0 +1,105 @@
+# The runtime boundary: every symbol that code compiled by Clang for the
+# GNUstep 2.0 runtime leaves undefined, over all the cases in cases/.
+# Names with * stand for a family (* is a class, protocol or ivar name).
+# Boundary.Complete checks this list both ways. See docs/ObjC_Runtime.md.
+
+# Loading (linker-made bounds of the metadata sections, and the loader)
+__objc_load
+__start___objc_selectors
+__stop___objc_selectors
+__start___objc_classes
+__stop___objc_classes
+__start___objc_class_refs
+__stop___objc_class_refs
+__start___objc_cats
+__stop___objc_cats
+__start___objc_protocols
+__stop___objc_protocols
+__start___objc_protocol_refs
+__stop___objc_protocol_refs
+__start___objc_class_aliases
+__stop___objc_class_aliases
+__start___objc_constant_string
+__stop___objc_constant_string
+
+# Metadata defined in other modules
+._OBJC_CLASS_*
+._OBJC_REF_CLASS_*
+._OBJC_PROTOCOL_*
+__objc_ivar_offset_*
+
+# Message sending
+objc_msgSend
+objc_msgSend_stret
+objc_msgSend_fpret             # x86_64 only
+objc_msg_lookup_sender         # targets without objc_msgSend (riscv64)
+objc_msg_lookup_super
+
+# Properties
+objc_getProperty
+objc_setProperty_atomic
+objc_setProperty_nonatomic
+objc_setProperty_atomic_copy
+objc_setProperty_nonatomic_copy
+objc_getPropertyStruct
+objc_setPropertyStruct
+
+# Reference counting (ARC)
+objc_retain
+objc_release
+objc_autorelease
+objc_retainAutorelease
+objc_autoreleaseReturnValue
+objc_retainAutoreleaseReturnValue
+objc_retainAutoreleasedReturnValue
+objc_storeStrong
+objc_retainBlock
+
+# Weak references
+objc_initWeak
+objc_storeWeak
+objc_loadWeak
+objc_loadWeakRetained
+objc_copyWeak
+objc_moveWeak
+objc_destroyWeak
+
+# Autorelease pools
+objc_autoreleasePoolPush
+objc_autoreleasePoolPop
+
+# Exceptions
+objc_exception_throw
+objc_exception_rethrow
+objc_begin_catch
+objc_end_catch
+__gnustep_objc_personality_v0
+__gnustep_objcxx_personality_v0  # Objective-C++
+__objc_id_type_info              # Objective-C++: catch (id)
+_ZTVN7gnustep7libobjc22__objc_class_type_infoE  # Objective-C++: catch (Class *)
+
+# Synchronization
+objc_sync_enter
+objc_sync_exit
+
+# Fast enumeration
+objc_enumerationMutation
+
+# Blocks
+_NSConcreteGlobalBlock
+_NSConcreteStackBlock
+_Block_object_assign
+_Block_object_dispose
+_Block_copy                    # called by the program, not by the compiler
+_Block_release                 # called by the program, not by the compiler
+
+# C and C++ support, not part of the Objective-C runtime
+_Unwind_Resume
+abort
+memset
+__cxa_allocate_exception
+__cxa_begin_catch
+__cxa_end_catch
+__cxa_throw
+_ZSt9terminatev
+_ZTIi

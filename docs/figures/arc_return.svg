@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="230" viewBox="0 0 700 230">
+<rect width="700" height="230" fill="white"/>
+<rect x="10" y="20" width="340" height="120" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="180" y="48.83" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle" font-weight="bold">caller</text>
+<text x="180" y="66.95" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">bl  objc_msgSend</text>
+<text x="180" y="85.08" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">mov x29, x29   // marker</text>
+<text x="180" y="103.2" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">bl  objc_retainAutoreleased…</text>
+<text x="180" y="121.33" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">…, then objc_release</text>
+<rect x="430" y="20" width="260" height="120" rx="3" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.3"/>
+<text x="560" y="57.89" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle" font-weight="bold">callee (method)</text>
+<text x="560" y="76.01" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">t = … (+1)</text>
+<text x="560" y="94.14" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">return objc_autorelease</text>
+<text x="560" y="112.26" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">  ReturnValue(t)</text>
+<line x1="350" y1="55" x2="424.4" y2="55" stroke="#333333" stroke-width="1.2"/>
+<polygon points="430,55 423.55,57.73 423.55,52.27" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="390" y="47" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">call</text>
+<line x1="430" y1="110" x2="355.6" y2="110" stroke="#333333" stroke-width="1.2"/>
+<polygon points="350,110 356.45,107.27 356.45,112.73" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="390" y="102" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">return</text>
+<text x="10" y="175" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start">The compiler emits the marker as inline assembly (mov fp, fp).</text>
+<text x="10" y="193.12" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="start">It only places it; what it means is up to the runtime.</text>
+</svg>
