@@ -95,7 +95,7 @@ int main(void)
     show("a.price = 100", cart);
 
     // One moment for two changes: one new total.
-    @autoreleasepool {
+    @synchronized (World.moment) {
         [cart add:item(1, 1)];
         [cart add:item(2, 1)];
     }
@@ -110,7 +110,7 @@ int main(void)
     printf("share %g %g %g\n", [cart share:0.5], [cart share:0.25], [cart share:0.5]);
 
     // Inside an open moment a question sees the changes made so far.
-    @autoreleasepool {
+    @synchronized (World.moment) {
         a.price = 1;
         long during = cart.total;
         a.price = 2;

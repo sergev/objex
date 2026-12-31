@@ -35,7 +35,7 @@ int main(void)
     b.value = 10;
 
     printf("one moment, three changes\n");
-    @autoreleasepool {
+    @synchronized (World.moment) {
         [a bump];
         [b bump];
         [b bump];
@@ -43,7 +43,7 @@ int main(void)
     }
 
     printf("a moment that leaves no difference\n");
-    @autoreleasepool {
+    @synchronized (World.moment) {
         a.value = 100;
         a.value = 4;
     }

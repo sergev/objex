@@ -51,6 +51,7 @@ struct method_info {
     uint8_t kind;
     uint8_t callable;     // the runtime can call it: it knows where the arguments are
     uint8_t rememberable; // and can compare them, and keep the result
+    uint8_t plain_setter; // written by the compiler: it only stores an ivar
     uint8_t ret;
     uint32_t ret_size;
     uint8_t argc, nint, nfp, nstack;
@@ -227,15 +228,16 @@ struct objc_property_list {
     struct objc_property list[];
 };
 
-// Whether the method is the getter the compiler wrote for a property with
-// an ivar: it only reads the ivar.
-static int is_plain_getter(Class owner, const char *name)
+// Whether the method is the getter, or the setter, that the compiler
+// wrote for a property with an ivar: it only reads or stores the ivar.
+static int is_plain_accessor(Class owner, const char *name, int setter)
 {
     for (struct objc_property_list *l = owner->properties; l; l = l->next)
-        for (int i = 0; i < l->count; i++)
-            if (l->list[i].getter && l->list[i].getter->name == name &&
-                strstr(l->list[i].attributes, ",V"))
+        for (int i = 0; i < l->count; i++) {
+            SEL sel = setter ? l->list[i].setter : l->list[i].getter;
+            if (sel && sel->name == name && strstr(l->list[i].attributes, ",V"))
                 return 1;
+        }
     return 0;
 }
 
@@ -243,7 +245,8 @@ static int is_plain_getter(Class owner, const char *name)
 // questions about a program's state.
 static int is_machinery(Class owner)
 {
-    static const char *const names[] = {"Object", "World", "Keeper", "Fault", "Protocol", 0};
+    static const char *const names[] = {"Object",   "World", "Keeper", "Fault",
+                                        "Protocol", "Moment", 0};
     for (int i = 0; names[i]; i++)
         if (!strcmp(owner->name, names[i]))
             return 1;
@@ -324,12 +327,13 @@ struct method_info *objex_describe(Class owner, struct objc_method *method)
         m->kind = KIND_QUESTION;
 
     if (m->kind == KIND_QUESTION && m->callable && !m->nstack && m->ret != RET_OTHER &&
-        !is_plain_getter(owner, m->name)) {
+        !is_plain_accessor(owner, m->name, 0)) {
         m->rememberable = 1;
         for (int i = 0; i < m->argc; i++)
             if (m->args[i].cls == ARG_PTR)
                 m->rememberable = 0;
     }
+    m->plain_setter = m->kind == KIND_CHANGE && is_plain_accessor(owner, m->name, 1);
     return m;
 }
 
@@ -360,6 +364,20 @@ struct key {
 
 enum { STATE_NONE, STATE_DONE, STATE_FAILED, STATE_COMPUTING, STATE_DEAD };
 
+// An answer the entry had before, with what it consulted. When the world
+// comes back to a state in which it holds (after an undo, or on entering
+// or leaving a world), it is the answer again, with the stamp it had.
+struct version {
+    uint8_t state;
+    uint64_t x[2];
+    unsigned __int128 q[4];
+    void *mem;
+    id exception;
+    uint64_t changed_at;
+    struct deps deps;
+};
+enum { MAX_OLD = 2 };
+
 struct entry {
     struct key key;
     struct entry *next;      // in the table's bucket
@@ -376,6 +394,8 @@ struct entry {
     uint64_t changed_at;       // the stamp of the last different answer
     uint64_t verified_at;      // the epoch in which the answer was last found true
     struct deps deps;
+    struct version old[MAX_OLD]; // the answers before, the last one first
+    uint8_t nold;
 };
 
 static struct entry **table;
@@ -454,6 +474,50 @@ static void drop_answer(struct entry *e)
     e->exception = 0;
 }
 
+static void drop_version(struct entry *e, struct version *v)
+{
+    if (v->state == STATE_DONE && e->m->ret == RET_OBJ)
+        objc_release((id)v->x[0]);
+    if (v->state == STATE_FAILED)
+        objc_release(v->exception);
+    free(v->mem);
+    drop_deps(&v->deps);
+}
+
+static struct version take_version(struct entry *e)
+{
+    struct version v = {e->state, {e->x[0], e->x[1]}, {0}, e->mem, e->exception, e->changed_at,
+                        e->deps};
+    memcpy(v.q, e->q, sizeof v.q);
+    return v;
+}
+
+static void put_version(struct entry *e, const struct version *v)
+{
+    e->state = v->state;
+    e->x[0] = v->x[0];
+    e->x[1] = v->x[1];
+    memcpy(e->q, v->q, sizeof e->q);
+    e->mem = v->mem;
+    e->exception = v->exception;
+    e->changed_at = v->changed_at;
+    e->deps = v->deps;
+}
+
+// The entry's answer becomes one of its answers before, and the entry has
+// none. The oldest of those is dropped if there is no room.
+static void retire(struct entry *e)
+{
+    if (e->nold == MAX_OLD)
+        drop_version(e, &e->old[--e->nold]);
+    memmove(e->old + 1, e->old, e->nold * sizeof e->old[0]);
+    e->old[0] = take_version(e);
+    e->nold++;
+    e->mem = 0;
+    e->exception = 0;
+    memset(&e->deps, 0, sizeof e->deps);
+}
+
 // An object that answers consulted is being deallocated: they are to be
 // checked again.
 void objex_died(void) { epoch++; }
@@ -475,6 +539,8 @@ void objex_forget(id obj)
             drop_answer(e);
             e->state = STATE_DEAD;
         }
+        while (e->nold)
+            drop_version(e, &e->old[--e->nold]);
         e->changed_at = ++objex_stamp;
         free(e->mem);
         e->mem = 0;
@@ -482,6 +548,37 @@ void objex_forget(id obj)
         entry_unref(e);
         e = next;
     }
+}
+
+// ---- Worlds (declared here; the rest is below) ----
+
+// A world holds the states of the objects that differ in it from its
+// parent (docs/Semantics.md §12). While the world is entered those states
+// are in the rows, and the world holds the parent's instead.
+struct world {
+    struct world *parent; // null: the main world
+    id object;            // the library's World object
+    struct map states;    // object -> struct saved *
+    int entered;
+    int changed;          // since it was entered
+    // What was going on around the world when it was entered.
+    struct dirty *outer_log;
+    size_t outer_count, outer_cap, outer_mark;
+    uint64_t outer_since;
+    uintptr_t outer_lazy;
+    int outer_depth;
+    int flying;           // exceptions in flight then
+};
+
+static struct world *current; // null in the main world
+
+static uint64_t born_of(id obj);
+
+// Whether the world was made inside the frame: then what is changed in it
+// is the frame's own affair.
+static int world_is_own(struct world *w, uint64_t start)
+{
+    return w && born_of(w->object) > start;
 }
 
 // ---- Frames ----
@@ -527,7 +624,16 @@ static void consult(struct frame *f, id obj, struct side *st)
     if (in_heap(obj) && st->born > f->start)
         return; // made by the frame itself: its state follows from the rest
     st->flags |= SIDE_SEEN;
-    add_dep(f, (uintptr_t)obj, st->rev);
+    // In a world the frame made, an object the frame changed there is
+    // what it was outside, plus the frame's own doing: the frame depends
+    // on the state outside.
+    uint64_t rev = st->rev;
+    for (struct world *w = current; world_is_own(w, f->start); w = w->parent) {
+        struct saved *outside = (struct saved *)map_get(&w->states, (uintptr_t)obj);
+        if (outside)
+            rev = outside->rev;
+    }
+    add_dep(f, (uintptr_t)obj, rev);
 }
 
 // A read of a __weak variable inside a question or a keeper: what it gives
@@ -544,6 +650,21 @@ static void consult_entry(struct frame *f, struct entry *e)
 {
     if (!f)
         return;
+    if (world_is_own(current, f->start)) {
+        // The answer holds in a world of the frame's making, and will not
+        // hold outside it. The frame depends on what the answer consulted.
+        for (uint32_t i = 0; i < e->deps.count; i++) {
+            struct dep *dep = &e->deps.list[i];
+            if (dep->target & 1) {
+                consult_entry(f, (struct entry *)(dep->target & ~(uintptr_t)1));
+            } else {
+                struct side *st = state_of((id)dep->target);
+                if (st)
+                    consult(f, (id)dep->target, st);
+            }
+        }
+        return;
+    }
     struct deps *d = &f->deps;
     if (d->count && d->list[d->count - 1].target == ((uintptr_t)e | 1)) {
         d->list[d->count - 1].stamp = e->changed_at;
@@ -609,10 +730,23 @@ static int valid(struct entry *e)
         return 0;
     if (e->verified_at == epoch)
         return 1;
-    if (!deps_current(&e->deps))
-        return 0;
-    e->verified_at = epoch;
-    return 1;
+    if (deps_current(&e->deps)) {
+        e->verified_at = epoch;
+        return 1;
+    }
+    // Perhaps an answer from before holds again.
+    for (int i = 0; i < e->nold; i++) {
+        if (e->state != STATE_DONE && e->state != STATE_FAILED)
+            return 0; // the check itself asked the question
+        if (deps_current(&e->old[i].deps)) {
+            struct version now = take_version(e);
+            put_version(e, &e->old[i]);
+            e->old[i] = now;
+            e->verified_at = epoch;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static uint64_t mask(uint64_t v, unsigned size)
@@ -714,9 +848,11 @@ static id compute(struct entry *e, struct image *img, int *kept)
             // Keep the answer given before: those who have it stay right.
             img->x[0] = e->x[0];
         }
+        drop_deps(&e->deps);
     } else {
         e->state = before;
-        drop_answer(e);
+        if (had)
+            retire(e);
         e->changed_at = ++objex_stamp;
         if (thrown) {
             e->exception = thrown;
@@ -734,7 +870,6 @@ static id compute(struct entry *e, struct image *img, int *kept)
         }
     }
     e->state = thrown ? STATE_FAILED : STATE_DONE;
-    drop_deps(&e->deps);
     compact(&f.deps);
     e->deps = f.deps;
     e->verified_at = epoch;
@@ -841,52 +976,151 @@ static int moment_depth;   // open moments, one inside another
 static uintptr_t lazy_sp;  // see change()
 static int in_keeper_pass;
 
-static id *dirty;
+// For each moment opened with @synchronized: the exceptions in flight
+// when it was entered.
+enum { MAX_MOMENTS = 64 };
+static int moment_flying[MAX_MOMENTS];
+
+// The log of the open moment: each record is an object and the state it
+// had when the record was made. An object is recorded at its first change
+// in the moment, and again at its first change inside each change that is
+// called from a frame of the runtime, so that such a change can be undone
+// by itself.
+struct dirty {
+    id obj;
+    struct saved *before; // null for an object made since the change began
+    uint32_t prev;        // the object's record before this one, plus one; 0 if none
+};
+
+static struct dirty *dirty;
 static size_t dirty_count, dirty_cap;
+static size_t log_mark;     // where the log was when the change now running began
+static uint64_t log_since;  // and the stamp then
+
+static void history_add(struct dirty *list, size_t n);
 
 static void make_dirty(id obj, struct side *st)
 {
-    if (st->flags & (SIDE_DIRTY | SIDE_DYING))
+    if (st->flags & SIDE_DYING)
         return;
-    st->flags |= SIDE_DIRTY;
-    epoch++; // answers that consulted it are to be checked again
+    int was_dirty = st->flags & SIDE_DIRTY;
+    if (was_dirty && st->logged > log_mark)
+        return;
+    if (current) {
+        // The first change of the object in this world: the world keeps
+        // the parent's state of it, and the object itself.
+        current->changed = 1;
+        if (!map_get(&current->states, (uintptr_t)obj)) {
+            map_put(&current->states, (uintptr_t)obj, (uintptr_t)objex_save(obj));
+            objc_retain(obj);
+        }
+    }
     if (dirty_count == dirty_cap) {
         dirty_cap = dirty_cap ? dirty_cap * 2 : 64;
         dirty = realloc(dirty, dirty_cap * sizeof *dirty);
     }
-    // Kept alive until the moment ends, when it gets its revision.
-    dirty[dirty_count++] = objc_retain(obj);
+    struct dirty *d = &dirty[dirty_count];
+    d->obj = objc_retain(obj); // alive until the moment ends
+    // An object made since the change began has no state before it to go
+    // back to: if the change fails, it stays as it is, for whoever still
+    // has it. An exception object is the usual case.
+    d->before = born_of(obj) > log_since ? 0 : objex_save(obj);
+    d->prev = was_dirty ? st->logged : 0;
+    st->logged = ++dirty_count;
+    if (!was_dirty) {
+        st->flags |= SIDE_DIRTY;
+        epoch++; // answers that consulted it are to be checked again
+    }
+}
+
+// A failed change never happened (docs/Semantics.md §9): every object
+// recorded since the mark gets back the state it had then.
+static void undo_to(size_t mark)
+{
+    if (dirty_count <= mark)
+        return;
+    size_t n = dirty_count - mark;
+    id *gone = malloc(n * sizeof *gone);
+    for (size_t i = 0; i < n; i++) {
+        struct dirty d = dirty[--dirty_count];
+        struct side *st = state_of(d.obj);
+        if (d.before) {
+            objex_swap(d.obj, d.before);
+            objex_discard(d.obj, d.before);
+        }
+        st->logged = d.prev;
+        if (!d.prev) {
+            st->flags &= ~SIDE_DIRTY;
+            if (!d.before)
+                st->rev = ++objex_stamp;
+        }
+        gone[i] = d.obj;
+    }
+    epoch++;
+    // A release may end an object, whose dealloc may change others.
+    for (size_t i = 0; i < n; i++)
+        objc_release(gone[i]);
+    free(gone);
 }
 
 // Gives every dirty object a new revision.
 static void commit(void)
 {
     while (dirty_count) {
-        id *list = dirty;
-        size_t n = dirty_count;
+        struct dirty *list = dirty;
+        size_t n = dirty_count, kept = 0;
         dirty = 0;
         dirty_count = dirty_cap = 0;
         epoch++;
         for (size_t i = 0; i < n; i++) {
-            struct side *st = state_of(list[i]);
-            st->flags &= ~SIDE_DIRTY;
-            st->rev = ++objex_stamp;
+            struct side *st = state_of(list[i].obj);
+            if (st->flags & SIDE_DIRTY) {
+                st->flags &= ~SIDE_DIRTY;
+                st->rev = ++objex_stamp;
+            }
+            st->logged = 0;
         }
-        // A release may end an object, whose dealloc may change others.
-        for (size_t i = 0; i < n; i++)
-            objc_release(list[i]);
-        free(list);
+        // The first record of each object has its state before the
+        // moment: those go to the history, or are dropped. A release may
+        // end an object, whose dealloc may change others.
+        id *gone = malloc(n * sizeof *gone);
+        size_t ngone = 0;
+        for (size_t i = 0; i < n; i++) {
+            if (!list[i].prev) {
+                list[kept++] = list[i];
+            } else {
+                if (list[i].before)
+                    objex_discard(list[i].obj, list[i].before);
+                gone[ngone++] = list[i].obj;
+            }
+        }
+        history_add(list, kept);
+        for (size_t i = 0; i < ngone; i++)
+            objc_release(gone[i]);
+        free(gone);
     }
 }
 
 static void run_keepers(void);
 
-void objex_moment_begin(void) { moment_depth++; }
+static void moment_begin(void)
+{
+    if (moment_depth++ == 0) {
+        log_mark = 0;
+        log_since = objex_stamp;
+    }
+}
 
-void objex_moment_end(void)
+// Ends a moment. If it is the outermost, the dirty objects get their new
+// revisions and the keepers run; or, if the moment failed, the objects get
+// back the states they had before it.
+static void moment_end(int failed)
 {
     if (--moment_depth > 0)
         return;
+    moment_depth = 0;
+    if (failed)
+        undo_to(0);
     commit();
     if (!in_keeper_pass)
         run_keepers();
@@ -895,11 +1129,11 @@ void objex_moment_end(void)
 // A change whose arguments the runtime cannot copy is not called from a
 // frame of the runtime: its moment ends when the stack is seen to be back
 // above the send.
-void objex_moment_poll(void *sp)
+static void moment_poll(void *sp)
 {
     if (lazy_sp && (uintptr_t)sp >= lazy_sp) {
         lazy_sp = 0;
-        objex_moment_end();
+        moment_end(0);
     }
 }
 
@@ -907,6 +1141,7 @@ void objex_moment_poll(void *sp)
 
 struct keeper {
     id block;
+    struct world *world; // where it was made, and runs
     struct deps deps;
     uint64_t verified_at;
     int stopped, running;
@@ -921,7 +1156,9 @@ static id run_keeper(struct keeper *k)
     struct frame f = {.parent = top, .kind = FRAME_KEEPER, .start = objex_stamp};
     objex_counters.kept++;
     k->running = 1;
-    void *pool = objc_autoreleasePoolPush();
+    size_t pools = objex_pool_depth();
+    objc_autoreleasePoolPush();
+    moment_begin();
     top = &f;
     id thrown = objex_run_block(k->block);
     top = f.parent;
@@ -932,7 +1169,8 @@ static id run_keeper(struct keeper *k)
     // perhaps, has to run again.
     k->verified_at = f.tainted ? 0 : epoch;
     k->running = 0;
-    objc_autoreleasePoolPop(pool);
+    moment_end(0);
+    objex_pool_cut(pools);
     return thrown;
 }
 
@@ -950,7 +1188,7 @@ static void run_keepers(void)
     for (int round = 0; !thrown; round++) {
         int ran = 0;
         for (struct keeper *k = keepers; k && !thrown; k = k->next) {
-            if (k->stopped || k->running)
+            if (k->stopped || k->running || k->world != current)
                 continue;
             if (k->verified_at == epoch)
                 continue;
@@ -967,7 +1205,7 @@ static void run_keepers(void)
             // The keepers that are still not true are stopped, or every
             // later moment would end the same way.
             for (struct keeper *k = keepers; k; k = k->next)
-                if (k->verified_at != epoch)
+                if (k->world == current && k->verified_at != epoch)
                     k->stopped = 1;
             in_keeper_pass = 0;
             objex_throw_fault("keepers go on waking each other");
@@ -996,6 +1234,7 @@ void *objex_keep(id block)
         objex_throw_fault("a keeper made inside a question");
     struct keeper *k = calloc(1, sizeof *k);
     k->block = _Block_copy(block);
+    k->world = current;
     // At the end, so that keepers run in the order they were made.
     struct keeper **p = &keepers;
     while (*p)
@@ -1022,6 +1261,290 @@ void objex_keeper_stop(void *keeper)
     }
 }
 
+// ---- History ----
+
+// The moments of the main world that can be undone: for each, the objects
+// it changed with the states they had before. Undoing exchanges those with
+// the present states, so the same record then serves to do the moment
+// again.
+struct moment {
+    struct dirty *list;
+    size_t count;
+};
+
+static struct moment *undo_list, *redo_list;
+static size_t undo_count, redo_count, history_limit;
+
+static void free_moment(struct moment *m)
+{
+    for (size_t i = 0; i < m->count; i++) {
+        if (m->list[i].before)
+            objex_discard(m->list[i].obj, m->list[i].before);
+        objc_release(m->list[i].obj);
+    }
+    free(m->list);
+}
+
+static void history_add(struct dirty *list, size_t n)
+{
+    struct moment m = {list, n};
+    if (!history_limit || current) {
+        free_moment(&m);
+        return;
+    }
+    // A new moment: what was undone can no longer be done again.
+    while (redo_count)
+        free_moment(&redo_list[--redo_count]);
+    if (undo_count == history_limit) {
+        free_moment(&undo_list[0]);
+        memmove(undo_list, undo_list + 1, --undo_count * sizeof *undo_list);
+    }
+    undo_list[undo_count++] = m;
+}
+
+void objex_history(long moments)
+{
+    while (redo_count)
+        free_moment(&redo_list[--redo_count]);
+    while (undo_count)
+        free_moment(&undo_list[--undo_count]);
+    history_limit = moments > 0 ? moments : 0;
+    undo_list = realloc(undo_list, (history_limit + 1) * sizeof *undo_list);
+    redo_list = realloc(redo_list, (history_limit + 1) * sizeof *redo_list);
+}
+
+static void no_time_travel(const char *what)
+{
+    if (current || moment_depth > 0 || (top && top->kind == FRAME_QUESTION))
+        objex_throw_fault("%s inside a world, a moment or a question", what);
+}
+
+// Takes the last record from one list, exchanges its states with the
+// present ones, and puts it on the other. The objects get back the
+// revisions they had, so what was remembered of those states is true
+// again.
+static int travel(struct moment *from, size_t *from_count, struct moment *to, size_t *to_count)
+{
+    if (!*from_count)
+        return 0;
+    struct moment m = from[--*from_count];
+    // An object made in the moment has no other state: it stays.
+    for (size_t i = m.count; i-- > 0;)
+        if (m.list[i].before)
+            objex_swap(m.list[i].obj, m.list[i].before);
+    to[(*to_count)++] = m;
+    epoch++;
+    run_keepers();
+    return 1;
+}
+
+int objex_undo(void)
+{
+    no_time_travel("undo");
+    return travel(undo_list, &undo_count, redo_list, &redo_count);
+}
+
+int objex_redo(void)
+{
+    no_time_travel("redo");
+    return travel(redo_list, &redo_count, undo_list, &undo_count);
+}
+
+// ---- Worlds ----
+
+void *objex_world_new(id object)
+{
+    struct world *w = calloc(1, sizeof *w);
+    w->parent = current;
+    w->object = object;
+    if (w->parent)
+        objc_retain(w->parent->object);
+    return w;
+}
+
+// The world is dropped with the states it holds.
+void objex_world_free(void *world)
+{
+    struct world *w = world;
+    for (size_t i = 0; w->states.keys && i <= w->states.mask; i++) {
+        id obj = (id)w->states.keys[i];
+        if (obj) {
+            objex_discard(obj, (struct saved *)w->states.vals[i]);
+            objc_release(obj);
+        }
+    }
+    free(w->states.keys);
+    free(w->states.vals);
+    if (w->parent)
+        objc_release(w->parent->object);
+    free(w);
+}
+
+// Exchanges the rows with the states the world holds: entering puts the
+// world's states in place, leaving puts the parent's back.
+static void exchange(struct world *w)
+{
+    for (size_t i = 0; w->states.keys && i <= w->states.mask; i++)
+        if (w->states.keys[i])
+            objex_swap((id)w->states.keys[i], (struct saved *)w->states.vals[i]);
+    epoch++;
+}
+
+// @synchronized (docs/ObjC_Runtime.md §10) takes the library's moment
+// object, for a moment, or a World, to enter it. The compiler takes the
+// calls for ones that cannot throw, so what is wrong here ends the
+// program.
+static struct world *world_of(id lock)
+{
+    Class cls = objex_class_named("World");
+    if (!cls || !objex_class_kind_of(objex_class_of(lock), cls))
+        objex_fault("@synchronized on an object of class %s, which is neither a World nor "
+                    "World.moment", objex_class_of(lock)->name);
+    return *(struct world **)lock; // the World's only ivar
+}
+
+static int is_moment(id lock)
+{
+    static Class cls;
+    if (!cls)
+        cls = objex_class_named("Moment");
+    return cls && objex_class_of(lock) == cls;
+}
+
+int objc_sync_enter(id lock)
+{
+    if (!lock)
+        return 0;
+    moment_poll(__builtin_frame_address(0));
+    if (is_moment(lock)) {
+        if (moment_depth >= MAX_MOMENTS)
+            objex_fault("moments nested too deep");
+        moment_flying[moment_depth] = objex_flying;
+        moment_begin();
+        return 0;
+    }
+    struct world *w = world_of(lock);
+    if (w->entered) {
+        if (current != w)
+            objex_fault("a world entered again from inside another");
+        w->entered++;
+        return 0;
+    }
+    if (w->parent != current)
+        objex_fault("a world entered from a world that is not its parent");
+    if (top) {
+        // A world that was there before the question is part of what the
+        // question consults.
+        struct side *st = state_of(lock);
+        if (st->born <= top->start)
+            consult(top, lock, st);
+    }
+    // The moment that is open outside waits. The objects it has changed
+    // are, for the world, objects in a state like any other.
+    for (size_t i = 0; i < dirty_count; i++) {
+        struct side *st = state_of(dirty[i].obj);
+        if (st->flags & SIDE_DIRTY) {
+            st->flags &= ~SIDE_DIRTY;
+            st->rev = ++objex_stamp;
+        }
+        st->logged = 0;
+    }
+    w->outer_log = dirty;
+    w->outer_count = dirty_count;
+    w->outer_cap = dirty_cap;
+    w->outer_mark = log_mark;
+    w->outer_since = log_since;
+    w->outer_lazy = lazy_sp;
+    w->outer_depth = moment_depth;
+    dirty = 0;
+    dirty_count = dirty_cap = 0;
+    lazy_sp = 0;
+    moment_depth = 0;
+    w->entered = 1;
+    w->changed = 0;
+    exchange(w);
+    current = w;
+    return 0;
+}
+
+// Called at every exit from the block, by an exception too.
+int objc_sync_exit(id lock)
+{
+    if (!lock)
+        return 0;
+    if (is_moment(lock)) {
+        if (moment_depth > 0) {
+            // A moment that an exception leaves never happened
+            // (docs/Semantics.md §9).
+            int failed = objex_flying > moment_flying[moment_depth - 1];
+            moment_end(failed);
+        }
+        return 0;
+    }
+    struct world *w = world_of(lock);
+    if (current != w || --w->entered > 0)
+        return 0;
+    // The moments opened inside have ended, by their own exits. A change
+    // that was entered by a jump may be left: it ends here.
+    if (lazy_sp) {
+        lazy_sp = 0;
+        moment_end(0);
+    }
+    exchange(w);
+    current = w->parent;
+    free(dirty);
+    dirty = w->outer_log;
+    dirty_count = w->outer_count;
+    dirty_cap = w->outer_cap;
+    log_mark = w->outer_mark;
+    log_since = w->outer_since;
+    lazy_sp = w->outer_lazy;
+    moment_depth = w->outer_depth;
+    for (size_t i = 0; i < dirty_count; i++) {
+        struct side *st = state_of(dirty[i].obj);
+        st->flags |= SIDE_DIRTY;
+        st->logged = i + 1;
+    }
+    if (w->changed) {
+        struct side *st = state_of(lock);
+        st->rev = ++objex_stamp;
+    }
+    return 0;
+}
+
+// The library's [w commit]: makes the differences of the world in its
+// parent, as one moment there.
+void objex_world_commit(void *world)
+{
+    struct world *w = world;
+    if (w->entered || w->parent != current)
+        objex_throw_fault("commit of a world from outside its parent");
+    if (top && top->kind == FRAME_QUESTION && !world_is_own(current, top->start))
+        objex_throw_fault("commit of a world inside a question");
+    size_t pools = objex_pool_depth();
+    objc_autoreleasePoolPush();
+    moment_begin();
+    struct map states = w->states;
+    memset(&w->states, 0, sizeof w->states);
+    for (size_t i = 0; states.keys && i <= states.mask; i++) {
+        id obj = (id)states.keys[i];
+        if (!obj)
+            continue;
+        struct saved *s = (struct saved *)states.vals[i];
+        struct side *st = state_of(obj);
+        uint64_t rev = st->rev;
+        make_dirty(obj, st);
+        objex_swap(obj, s); // the world's state into the row
+        st->rev = rev;      // the moment gives the new revision
+        objex_discard(obj, s);
+        objc_release(obj);
+    }
+    free(states.keys);
+    free(states.vals);
+    moment_end(0);
+    objex_pool_cut(pools);
+}
+
 // ---- Dispatch ----
 
 // A change: makes the receiver dirty and jumps to the method, or, when
@@ -1031,7 +1554,7 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
     id receiver = (id)img->x[0];
     if (st->flags & SIDE_DYING)
         return imp;
-    if (top && top->kind == FRAME_QUESTION) {
+    if (top && top->kind == FRAME_QUESTION && !world_is_own(current, top->start)) {
         if (!in_heap(receiver) || st->born <= top->start)
             objex_throw_fault("a change inside a question: %c[%s %s]", sign_of(receiver),
                               class_name_of(receiver), m->name);
@@ -1044,17 +1567,44 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
         }
         return imp;
     }
-    make_dirty(receiver, st);
-    if (moment_depth > 0)
-        return imp;
+    // Otherwise a change like any other. In a world the question made,
+    // changes are the question's own affair: they are gone when it leaves
+    // the world.
+    int outermost = moment_depth == 0;
     if (!m->callable) {
-        lazy_sp = (uintptr_t)sp;
-        objex_moment_begin();
+        // Entered by a jump: the runtime cannot undo it by itself.
+        make_dirty(receiver, st);
+        if (outermost) {
+            lazy_sp = (uintptr_t)sp;
+            moment_begin();
+        }
         return imp;
     }
-    void *pool = objc_autoreleasePoolPush();
+    if (m->plain_setter && !outermost) {
+        make_dirty(receiver, st); // it cannot fail half way
+        return imp;
+    }
+    // Called from here, so that the runtime can undo it if it throws,
+    // and end its moment if it is one.
+    size_t pools = objex_pool_depth();
+    if (outermost) {
+        objc_autoreleasePoolPush();
+        moment_begin();
+    }
+    size_t mark = log_mark, here = dirty_count;
+    uint64_t since = log_since;
+    log_mark = here;
+    log_since = objex_stamp;
+    make_dirty(receiver, st);
     id thrown = objex_run(imp, img, sp, m->nstack * 8);
-    objc_autoreleasePoolPop(pool);
+    log_mark = mark;
+    log_since = since;
+    if (thrown)
+        undo_to(here);
+    if (outermost) {
+        moment_end(0);
+        objex_pool_cut(pools);
+    }
     if (thrown)
         objex_throw_owned(thrown);
     return 0;
@@ -1066,7 +1616,7 @@ IMP objex_dispatch(struct image *img, void *sp)
 {
     id receiver = (id)img->x[0];
     if (lazy_sp)
-        objex_moment_poll(sp);
+        moment_poll(sp);
     const struct cache_entry *found = objex_lookup(receiver, (SEL)img->x[1]);
     IMP imp = found->imp;
     struct method_info *m = found->m;

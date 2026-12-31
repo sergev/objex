@@ -23,6 +23,7 @@ struct side {
     uint32_t flags; // SIDE_*
     uint64_t rev;   // the revision: names the object's present state
     uint64_t born;  // the stamp of its creation
+    uint32_t logged; // while dirty: its last record in the moment's log, plus one
 };
 enum {
     SIDE_WEAK = 1,  // some __weak variable refers to the object
@@ -77,6 +78,8 @@ struct class_info {
     uint32_t size, stride, align; // of an instance
     uint8_t meta, realized, initialized, loaded, destruct_known;
     uint8_t value_known, value; // whether the class adopts Value
+    uint32_t *strong, *weak;    // offsets of the strong and __weak ivars of an instance
+    uint32_t nstrong, nweak;
     struct side state;    // of the class object, which can change too
     IMP destruct;         // the class's own .cxx_destruct
     void *free;           // free rows, linked through their first word
@@ -128,9 +131,6 @@ struct method_info *objex_describe(Class owner, struct objc_method *method);
 void objex_forget(id obj);
 void objex_died(void);
 void objex_consult(id obj);
-void objex_moment_begin(void);
-void objex_moment_end(void);
-void objex_moment_poll(void *sp);
 
 // What an object's state is kept in: its side entry, or for a class its
 // info. Null for objects that cannot change: constant strings, small
@@ -145,6 +145,28 @@ static inline struct side *state_of(id obj)
     struct class_info *meta = isa ? isa->extra_data : 0;
     return meta && meta->meta ? &info_of((Class)obj)->state : 0;
 }
+
+// ---- Copies of state (state.c) ----
+
+struct saved {
+    uint64_t rev;
+    uint32_t size;
+    char bytes[]; // the row, then the births of the targets of its weak ivars
+};
+
+struct saved *objex_save(id obj);
+void objex_swap(id obj, struct saved *s);
+void objex_discard(id obj, struct saved *s);
+
+// ---- Pools (arc.c) ----
+
+void *objc_autoreleasePoolPush(void);
+void objex_pool_cut(size_t depth);
+size_t objex_pool_depth(void);
+
+// ---- Exceptions (exception.c) ----
+
+extern int objex_flying; // exceptions thrown and not yet caught
 
 void objex_throw(id object) __attribute__((noreturn));       // retains the object
 void objex_throw_owned(id object) __attribute__((noreturn)); // takes the caller's reference

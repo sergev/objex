@@ -2,6 +2,12 @@
 
 void *objex_keep(id block);
 void objex_keeper_stop(void *keeper);
+void *objex_world_new(id object);
+void objex_world_free(void *world);
+void objex_world_commit(void *world);
+void objex_history(long moments);
+int objex_undo(void);
+int objex_redo(void);
 
 @implementation Keeper {
 @public
@@ -17,7 +23,23 @@ void objex_keeper_stop(void *keeper);
 
 @end
 
-@implementation World
+@implementation World {
+    void *handle; // the runtime's world: it must be the first ivar
+}
+
+- (instancetype)init
+{
+    handle = objex_world_new(self);
+    return self;
+}
+
+- (void)dealloc
+{
+    objex_world_free(handle);
+    [super dealloc];
+}
+
+- (void)commit { objex_world_commit(handle); }
 
 + (Keeper *)keep:(void (^)(void))block
 {
@@ -26,6 +48,22 @@ void objex_keeper_stop(void *keeper);
     return objc_autorelease(k);
 }
 
++ (Moment *)moment
+{
+    static Moment *moment;
+    if (!moment)
+        moment = objex_alloc([Moment class]);
+    return moment;
+}
+
++ (void)keepHistory:(long)moments { objex_history(moments); }
++ (BOOL)undo { return objex_undo(); }
++ (BOOL)redo { return objex_redo(); }
+
+@end
+
+// The runtime knows the object of [World moment] by its class.
+@implementation Moment
 @end
 
 // The runtime makes a Fault and stores the text in its only ivar.

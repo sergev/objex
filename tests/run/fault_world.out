@@ -1,0 +1,3 @@
+start
+objex: @synchronized on an object of class Thing, which is neither a World nor World.moment
+check: the program failed, as expected

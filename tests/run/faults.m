@@ -27,6 +27,9 @@ int main(void)
     [dead known];
 #elif CASE == 4
     [[Thing new] copy];
+#elif CASE == 5
+    @synchronized ([Thing new]) {
+    }
 #endif
     printf("not reached\n");
     return 0;

@@ -35,8 +35,9 @@ An objex program is not run, it is *kept true*.
 - A message whose method returns `void` is a **change**. It alters its
   receiver. The runtime then works out again only the answers that
   consulted a changed object.
-- `@autoreleasepool { … }` is a **moment**: its changes take effect
-  together, and an exception that leaves it undoes them.
+- `@synchronized (World.moment) { … }` is a **moment**: its changes take
+  effect together, and an exception that leaves it undoes them. A change
+  that throws is undone by itself.
 - `@synchronized (w) { … }` enters a **world**: changes made inside are
   seen only there, for what-if questions and search.
 - A **keeper** is a block the runtime runs again whenever what it
@@ -44,7 +45,7 @@ An objex program is not run, it is *kept true*.
 
 ```objc
 [World keep:^{ printf("total %ld\n", cart.total); }];
-@autoreleasepool { [cart add:a]; [cart add:b]; }    // prints once
+@synchronized (World.moment) { [cart add:a]; [cart add:b]; }   // prints once
 @synchronized (w) { a.price = 7; t = cart.total; }  // outside, nothing happened
 ```
 
@@ -98,12 +99,14 @@ programs with the new meaning, in part:
   when that has changed; answers that come out the same stop the work;
 - changes, moments, keepers, and faults for a change inside a question
   or a question that asks itself;
+- failed changes and failed moments undone; worlds, searches written as
+  questions, and undo of past moments;
 - under it, the usual machinery: categories, ARC, `__weak`, blocks,
   exceptions, and the literals' classes `Number`, `String`, `Array`,
   `Dictionary`.
 
-Still to come: undoing a failed change, worlds, Values made one by
-content, deferred changes. Not supported: Objective-C++, threads, and
+Still to come: Values made one by content, the set of a class's
+instances, deferred changes. Not supported: Objective-C++, threads, and
 targets other than aarch64 Linux.
 
 `make test` runs two kinds of tests:

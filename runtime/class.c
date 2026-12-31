@@ -74,7 +74,19 @@ void objex_realize(Class cls)
     }
     cls->isa->isa = root->isa;
 
+    // The ivars that own or weakly name objects: those of the superclass,
+    // then the class's own.
     struct objc_ivar_list *list = cls->ivars;
+    struct class_info *sup = cls->super_class ? info_of(cls->super_class) : 0;
+    uint32_t own = list ? list->count : 0;
+    info->strong = malloc(((sup ? sup->nstrong : 0) + own + 1) * sizeof(uint32_t));
+    info->weak = malloc(((sup ? sup->nweak : 0) + own + 1) * sizeof(uint32_t));
+    if (sup) {
+        memcpy(info->strong, sup->strong, sup->nstrong * sizeof(uint32_t));
+        memcpy(info->weak, sup->weak, sup->nweak * sizeof(uint32_t));
+        info->nstrong = sup->nstrong;
+        info->nweak = sup->nweak;
+    }
     int32_t prev_initial = 0;
     uint32_t prev_offset = 0;
     for (int i = 0; list && i < list->count; i++) {
@@ -92,6 +104,10 @@ void objex_realize(Class cls)
         if (a > align)
             align = a;
         *iv->offset = offset;
+        if ((iv->flags & 3) == 1)
+            info->strong[info->nstrong++] = offset;
+        else if ((iv->flags & 3) == 2)
+            info->weak[info->nweak++] = offset;
         prev_initial = initial;
         prev_offset = offset;
     }

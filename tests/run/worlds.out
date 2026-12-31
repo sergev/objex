@@ -1,0 +1,47 @@
+start      x 100, y 0, partner none
+paid 30
+after 30   x 70, y+ 30, partner x
+refused 500
+after 500  x 70, y+ 30, partner x
+moment refused 1000
+moment     x 70, y+ 30, partner x
+paid 10
+refused 1000
+paid 5
+careful    x 55, y+++ 45, partner x
+  keeper: total 30
+enter w
+in w 27, outside 30, a.price 10
+w again: 27, a.price 7
+outside still 30
+deeper: 1001
+w: 8
+six totals asked, ran 0
+refused in w; z outside 5
+z in w 50, x in w 55
+commit w
+  keeper: total 8
+after commit: total 8, z 50
+if a cost 3: 4; a costs 7
+best 2, again 2; a costs 7
+asked again: 4 2, methods run 0
+  keeper: total 107
+b costs 100: if a cost 3: 103, best 101
+fault: a change inside a question: -[Item setPrice:]
+tryPrice
+  tried 30: there 141, here 108
+  keeper: total 131
+a 30, b 101
+  keeper: total 102
+  keeper: total 5
+undo
+  keeper: total 102
+a 1, b 101
+undo
+  keeper: total 131
+a 30, b 101; more to undo 0
+redo
+  keeper: total 102
+redo
+  keeper: total 5
+a 2, b 3; more to redo 0

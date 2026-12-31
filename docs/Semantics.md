@@ -10,9 +10,10 @@ section of this one.
 
 The runtime in [runtime/](../runtime/) has this meaning in part. Done:
 objects (§4), questions and changes (§5), remembering (§6), the rule of
-§7, moments (§8), failed questions (§9), keepers (§10). Not yet: undoing
-a failed change (§9), deferred changes (§8), Values made one by content
-(§11), worlds (§12). §14 lists what is still open in the design.
+§7, moments (§8), failure (§9), keepers (§10), worlds and undo (§12).
+Not yet: deferred changes (§8), Values made one by content (§11), the
+set of a class's instances (§4). §14 lists what is still open in the
+design.
 
 ## 1. The idea
 
@@ -79,7 +80,7 @@ language itself can have this meaning.
 Cart *cart = [Cart new];
 [World keep:^{ printf("total %ld\n", cart.total); }];   // prints: total 0
 
-@autoreleasepool {            // one moment
+@synchronized (World.moment) {   // one moment
     [cart add:a];
     [cart add:b];
 }                             // prints once, with both items
@@ -234,15 +235,16 @@ A fault is an exception of class `Fault`, with the reason in its `text`.
 A moment is a group of changes that take effect together.
 
 ```objc
-@autoreleasepool {
+@synchronized (World.moment) {
     [cart add:a];
     [cart add:b];
 }
 ```
 
-`@autoreleasepool` opens a moment and its closing brace ends it (R§7.4).
-Nested pools belong to the outer moment. A change sent when no moment is
-open is a moment by itself, with every change it sends in turn.
+`@synchronized` on the object `World.moment` opens a moment, and leaving
+the block ends it (R§10). A moment opened inside another belongs to the
+outer one. A change sent when no moment is open is a moment by itself,
+with every change it sends in turn.
 
 When a moment ends:
 
@@ -250,25 +252,51 @@ When a moment ends:
 2. the keepers that consulted a changed object run again (§10);
 3. the deferred changes run, as the next moment.
 
-Inside an open moment a question sees the changes made so far.
+Inside an open moment a question sees the changes made so far, and its
+answer is not remembered.
 
 A **deferred change** is a `oneway void` message. It is put in a queue and
 its method runs after the open moment ends. A keeper uses it to answer a
 change with another change in an orderly way.
 
-A moment also ends the life of the objects that were autoreleased in it,
-which is all that `@autoreleasepool` used to mean.
+`@autoreleasepool` is not a moment. It only ends the life of autoreleased
+objects, as it always did. The compiler emits nothing for an exception
+that passes through it (R§7.4), so the runtime cannot know when such a
+block has been left. `@synchronized` is told of every exit.
 
 ## 9. Failure
 
-**A failed change never happened.** When an exception leaves a moment,
-every object the moment made dirty gets back the ivars and the revision it
-had before. Objects created in the moment are gone when their last
-reference is.
+**A failed change never happened.** When the method of a change throws,
+every object changed since the method was entered gets back the ivars it
+had then, the receiver and the objects it changed in turn. This holds for
+a change inside another and inside a moment, wherever the exception is
+caught.
 
-The compiler does not end a pool on the unwind path (R§7.4), so the runtime
-does it: when a handler catches the exception, every moment opened in a
-frame that the unwind has left is rolled back.
+```objc
+- (void)pay:(long)amount to:(Account *)other
+{
+    other.balance = other.balance + amount;
+    [self withdraw:amount];      // throws if there is not enough
+}
+```
+
+If `withdraw:` throws, `other` has its old balance again when the
+exception leaves `pay:to:`.
+
+**A failed moment never happened.** When an exception leaves the block of
+a moment, every object changed in the moment gets back the ivars and the
+revision it had before it, and no keeper runs. An exception that is
+caught inside the block leaves the moment open, and what was done before
+and after stays.
+
+Three things are outside this:
+
+- An object made since the change began is not put back: it has no
+  earlier state, and the exception itself is often such an object.
+- Memory that an ivar refers to by a C pointer is not copied, so it is
+  not put back. Only the ivars are.
+- A change with an argument the runtime cannot place (a struct by value,
+  a variadic list) is not undone by itself, only with its moment.
 
 **A failed question keeps failing.** An exception thrown from a question
 is its answer. It is remembered with the dependencies recorded up to the
@@ -348,19 +376,72 @@ a new revision and no keeper has run.
 
 - A world can be entered again later, and holds what it held.
 - `[w commit]` makes the differences of `w` in its parent, as one moment
-  there.
+  there, and leaves `w` without differences.
 - A world that is released is dropped with its states.
-- Worlds nest: a world created inside `w` has `w` as its parent.
+- Worlds nest: a world created inside `w` has `w` as its parent, and is
+  entered from `w`.
 - Keepers belong to the world in which they were made and run only there.
-- `@synchronized (nil)` runs the block in the current world. Any other
-  object that is not a `World` is a fault.
+- `@synchronized (nil)` does nothing. Any other object that is neither a
+  `World` nor `World.moment` ends the program: the compiler takes
+  `objc_sync_enter` for a call that cannot throw, so a fault thrown there
+  could not be caught.
 
-A state keeps its revision when it is put in place and when it is put
-back. So an answer remembered in one world is true in another as long as
-the objects it consulted have the same revisions there. Entering a world
-that differs in three objects makes the runtime ask again only what
-depended on those three. A search that tries a change, asks a question,
-and backs out pays for the difference, not for the whole model.
+**Several changes or none.** A moment is undone when an exception leaves
+it. To decide for oneself, make the changes in a world and commit it:
+
+```objc
+World *w = [World new];
+@synchronized (w) {
+    [a withdraw:5];
+    [b deposit:5];
+}
+if (ok)
+    [w commit];
+```
+
+**The same answer in two worlds.** A state keeps its revision when it is
+put in place and when it is put back. So an answer remembered in one
+world is true in another as long as the objects it consulted have the
+same revisions there. Entering a world that differs in three objects
+makes the runtime ask again only what depended on those three. The
+runtime also keeps the last answers a question had before, with what they
+consulted: on coming back to a world, the answer that held there holds
+again without being worked out.
+
+**A world inside a question.** A question may make a world, enter it, and
+change objects there. This does not break §7: the changes are gone when
+the question leaves the world. The question then depends on the states
+the objects had outside, not on those it gave them. So a search is a
+question like any other, and its answer is remembered:
+
+```objc
+- (long)bestTotal
+{
+    long best = self.total;
+    World *w = [World new];
+    for (long price = 1; price <= 3; price++) {
+        @synchronized (w) {
+            self.a.price = price;
+            if (self.total < best)
+                best = self.total;
+        }
+    }
+    return best;
+}
+```
+
+A world that was there before the question may be entered by it, but not
+changed; the question then depends on that world.
+
+**A world inside a change.** A change may enter a world while it is half
+done. The moment that is open outside waits; in the world, the objects it
+has changed are in the state the change has brought them to.
+
+**Undo.** `[World keepHistory:n]` makes the main world keep the states
+before each of its last `n` moments. `[World undo]` puts the states
+before the last moment back, with their revisions, so that what was
+remembered of them is true again; the keepers run. `[World redo]` does
+the moment again. A new moment ends what can be done again.
 
 ## 13. What each hook becomes
 
@@ -372,9 +453,9 @@ and backs out pays for the difference, not for the whole model.
 | ivar offset variables (R§5.2) | set at load to the runtime's layout |
 | ivar lists (R§5.2) | the row's fields: for copies of a state, and for comparing Values |
 | protocol lists (R§5.3) | `Value` |
-| `objc_autoreleasePoolPush`, `Pop` (R§7.4) | open and end a moment |
-| `objc_sync_enter`, `objc_sync_exit` (R§10) | enter and leave a world |
-| `objc_exception_throw`, `objc_begin_catch`, the personality (R§9) | roll back the moments that were left; remember a failed answer |
+| `objc_sync_enter`, `objc_sync_exit` (R§10) | open and end a moment; enter and leave a world |
+| `objc_exception_throw`, `objc_begin_catch` (R§9) | count the exceptions in flight, which tells an exit by exception from another |
+| `objc_autoreleasePoolPush`, `Pop` (R§7.4) | as before: the life of autoreleased objects |
 | `objc_loadWeak`, `objc_loadWeakRetained` (R§7.3) | a read that records a dependency |
 | `objc_retain`, `objc_release`, `objc_storeStrong`, … (R§7.2) | reference counts, kept beside the rows |
 | `countByEnumeratingWithState:objects:count:` (R§12) | the set of a class's instances; Value collections |
@@ -389,17 +470,21 @@ inside a question is part of that question.
 
 How the runtime does this:
 
-- **Rows and copies.** The first change to an object in a moment or a
-  world copies its row. Rolling back copies it back; a world keeps the
-  copy and swaps it with the row on entry and exit. A copy holds its own
-  references to the objects its strong ivars name.
-- **Calls that return to the runtime.** To remember an answer, and to end
-  a moment made of one change, `objc_msgSend` must get control when the
-  method returns. For those sends it calls the method from a frame of its
-  own, with the arguments placed as the method's types say. All other
-  sends jump to the method as usual. A change with arguments the runtime
-  cannot place (a struct by value, a variadic list) is entered by a jump
-  too; its moment ends at the next message sent from above it.
+- **Rows and copies.** A change copies the row of each object it changes,
+  once for the moment and once more for each change that is called from
+  a frame of the runtime. Undoing copies them back. A world keeps a copy
+  for each object that differs in it, and exchanges it with the row on
+  entry and exit. A copy holds its own references to the objects its
+  strong ivars name.
+- **Calls that return to the runtime.** To remember an answer, to undo a
+  failed change, and to end a moment made of one change, `objc_msgSend`
+  must get control when the method returns or throws. For those sends it
+  calls the method from a frame of its own, with the arguments placed as
+  the method's types say. Other sends jump to the method as usual; among
+  them are the setters the compiler writes, which cannot fail half way.
+  A change with arguments the runtime cannot place is entered by a jump
+  too; if it is a moment by itself, the moment ends at the next message
+  sent from above it.
 - **Checking an answer.** An answer is stored with the list of objects
   and revisions it consulted, and with the answers it was derived from. A
   counter of moments lets the runtime skip the check when nothing has
@@ -424,9 +509,14 @@ How the runtime does this:
   itself.
 - **Threads.** Questions alter nothing, so several can be answered at
   once while no change runs. The first runtime has one thread.
-- **Moments and worlds together.** A world entered inside an open moment,
-  and `commit` of a world whose parent has changed since the world was
-  made, need rules.
+- **Commit after the parent has changed.** `commit` puts the world's
+  states in place of the parent's, whatever the parent has done to those
+  objects since the world was made. A rule for telling, or merging, is
+  missing.
+- **Exceptions and optimization.** Undoing rests on `@synchronized` and
+  on the runtime's own frames, and so does not depend on what the
+  compiler inlines. An earlier design ended moments with
+  `@autoreleasepool` and failed exactly there.
 - **Lasting worlds.** The runtime knows every row and its layout, so a
   world could be kept in a file and outlive the process.
 - **Layout.** The offset variables also allow a class's ivars to be kept

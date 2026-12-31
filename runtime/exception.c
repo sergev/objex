@@ -22,6 +22,10 @@ struct exception {
 
 static struct exception *caught; // the innermost caught exception
 
+// A block that is left while this is higher than when it was entered is
+// left by an exception.
+int objex_flying;
+
 static void cleanup(_Unwind_Reason_Code reason, struct _Unwind_Exception *e)
 {
     // Called if another language's runtime disposes of the exception.
@@ -46,6 +50,7 @@ void objex_throw_owned(id object)
     ex->unwind.exception_cleanup = cleanup;
     ex->object = object;
     ex->in_flight = 1;
+    objex_flying++;
     not_caught(ex, _Unwind_RaiseException(&ex->unwind));
 }
 
@@ -77,6 +82,7 @@ void objc_exception_rethrow(void *e)
 {
     struct exception *ex = e;
     ex->in_flight = 1;
+    objex_flying++;
     not_caught(ex, _Unwind_Resume_or_Rethrow(&ex->unwind));
 }
 
@@ -90,6 +96,8 @@ id objc_begin_catch(void *e)
         ex->next = caught;
         caught = ex;
     }
+    if (ex->in_flight)
+        objex_flying--;
     ex->in_flight = 0;
     return ex->object;
 }

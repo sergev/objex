@@ -1,11 +1,8 @@
 // Exceptions: handlers by class, @finally, rethrow, unwinding through
-// frames that release objects, @synchronized, and @autoreleasepool.
+// frames that release objects, a world, and @autoreleasepool.
 #include "test.h"
 
 static int live;
-
-void *objc_autoreleasePoolPush(void);
-void objc_autoreleasePoolPop(void *);
 
 @interface Error : Object
 @property (nonatomic) int code;
@@ -94,7 +91,6 @@ int main(void)
             try(kind);
     }
     printf("live %d\n", live);
-    void *pool = objc_autoreleasePoolPush();
 
     @try {
         rethrow();
@@ -103,7 +99,7 @@ int main(void)
     }
 
     @try {
-        finally_only([Guard new]);
+        finally_only([World new]);
     } @catch (...) {
         printf("main: caught all\n");
     }
@@ -139,7 +135,5 @@ int main(void)
     } @catch (id e) {
         printf("through a pool\n");
     }
-    objc_autoreleasePoolPop(pool);
-    printf("live %d\n", live);
     return 0;
 }

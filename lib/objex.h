@@ -48,10 +48,40 @@ __attribute__((objc_root_class))
 - (void)stop;
 @end
 
+// The class of World.moment.
+@interface Moment : Object
+@end
+
+// A world holds states of objects that differ from those in its parent,
+// the world in which it was made (docs/Semantics.md §12).
+//
+//     World *w = [World new];
+//     @synchronized (w) { ... }   // changes made here are seen only in w
+//     [w commit];                 // or: makes them in the parent
 @interface World : Object
+// Makes the differences of this world in its parent, as one moment there,
+// and leaves this world without differences.
+- (void)commit;
+
+// What a moment is made with (docs/Semantics.md §8):
+//
+//     @synchronized (World.moment) { ... }
+//
+// The changes in the block take effect together when it is left, and none
+// of them if it is left by an exception.
+@property (class, readonly) Moment *moment;
+
 // Runs the block now, and again after every moment that changed an object
 // the block consulted, until the keeper is stopped.
 + (Keeper *)keep:(void (^)(void))block;
+
+// Keeps what is needed to undo this many moments of the main world. None
+// are kept at first.
++ (void)keepHistory:(long)moments;
+// Undoes the last moment, or does again the last one undone. NO if there
+// is none.
++ (BOOL)undo;
++ (BOOL)redo;
 @end
 
 // What the runtime throws when a rule of the language is broken: a change

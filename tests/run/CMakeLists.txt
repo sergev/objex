@@ -45,7 +45,7 @@ set(OBJEX_RUN "${run_default}" CACHE STRING "Command that runs a static aarch64 
 # frames, so it has unwind tables.
 set(RUNTIME_DIR ${CMAKE_SOURCE_DIR}/runtime)
 set(runtime_sources util.c heap.c class.c load.c arc.c weak.c property.c block.c
-    exception.c misc.c api.c kept.c msgsend_aarch64.S)
+    exception.c misc.c api.c kept.c state.c msgsend_aarch64.S)
 set(runtime_objects)
 foreach(src ${runtime_sources})
     set(obj ${RUN_DIR}/runtime_${src}.o)
@@ -121,9 +121,13 @@ run_test(kept)
 run_test(kept_O2 SOURCE kept.m FLAGS -O2)
 run_test(keepers)
 run_test(rules FLAGS -fobjc-arc-exceptions)
+run_test(worlds FLAGS -fobjc-arc-exceptions)
+run_test(worlds_O2 SOURCE worlds.m FLAGS -fobjc-arc-exceptions -O2)
+run_test(lazy FLAGS -fobjc-arc-exceptions)
 run_test(fault_no_method SOURCE faults.m FLAGS -DCASE=1 FAILS)
 run_test(fault_uncaught SOURCE faults.m FLAGS -DCASE=2 FAILS)
 run_test(fault_dead SOURCE faults.m FLAGS -DCASE=3 FAILS)
 run_test(fault_copy SOURCE faults.m FLAGS -DCASE=4 -Wno-unused-value FAILS)
+run_test(fault_world SOURCE faults.m FLAGS -DCASE=5 FAILS)
 
 add_custom_target(run_programs ALL DEPENDS ${programs} ${run_depends})

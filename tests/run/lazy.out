@@ -1,0 +1,8 @@
+  keeper: 0 0
+move
+moved (the keeper has not run yet)
+  keeper: 1 2
+x is 1
+  keeper: 11 22
+caught: no third dimension
+still 11 22
