@@ -25,6 +25,7 @@ after commit: total 8, z 50
 if a cost 3: 4; a costs 7
 best 2, again 2; a costs 7
 asked again: 4 2, methods run 0
+if a cost 5 more: 13, again 13, methods run 0
   keeper: total 107
 b costs 100: if a cost 3: 103, best 101
 fault: a change inside a question: -[Item setPrice:]

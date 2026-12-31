@@ -210,3 +210,6 @@ add_custom_target(bench COMMAND ${run_command} ${bench_exe} DEPENDS ${bench_exe}
     USES_TERMINAL)
 
 add_custom_target(run_programs ALL DEPENDS ${programs} ${run_depends})
+
+# The programs in examples/, built but not run.
+include(${CMAKE_SOURCE_DIR}/examples/build.cmake)

@@ -42,8 +42,14 @@ static int totals;   // how often -[Shop total] ran
 
 @interface Item : Object
 @property long price;
+- (void)raise:(long)by;
 @end
 @implementation Item
+// A change that reads its own state while it is under way.
+- (void)raise:(long)by
+{
+    self.price = self.price + by;
+}
 @end
 
 @interface Shop : Object
@@ -52,6 +58,7 @@ static int totals;   // how often -[Shop total] ran
 @property (readonly) long bestDiscount;
 @property (readonly) long meddle;
 - (long)totalIfPriceOfA:(long)price;
+- (long)totalIfRaised:(long)by;
 - (void)tryPrice:(long)price;
 @end
 
@@ -68,6 +75,18 @@ static int totals;   // how often -[Shop total] ran
     long result;
     @synchronized (w) {
         self.a.price = price;
+        result = self.total;
+    }
+    return result;
+}
+// The same with a change that is not a setter: while it runs, the item
+// is dirty in the world, and the question depends on its state outside.
+- (long)totalIfRaised:(long)by
+{
+    World *w = [World new];
+    long result;
+    @synchronized (w) {
+        [self.a raise:by];
         result = self.total;
     }
     return result;
@@ -244,6 +263,9 @@ int main(void)
     long ran = objex_counters.ran;
     printf("asked again: %ld %ld, methods run %ld\n", [shop totalIfPriceOfA:3], shop.bestDiscount,
            objex_counters.ran - ran);
+    printf("if a cost 5 more: %ld", [shop totalIfRaised:5]);
+    ran = objex_counters.ran;
+    printf(", again %ld, methods run %ld\n", [shop totalIfRaised:5], objex_counters.ran - ran);
     b.price = 100;
     printf("b costs 100: if a cost 3: %ld, best %ld\n", [shop totalIfPriceOfA:3],
            shop.bestDiscount);

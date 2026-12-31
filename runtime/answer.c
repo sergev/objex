@@ -260,22 +260,26 @@ void objex_frame_consult(struct frame *f, id obj, struct side *st)
 {
     if (!f)
         return;
-    if (st->flags & SIDE_DIRTY) {
+    // In a world the frame made, an object the frame changed there is
+    // what it was outside, plus the frame's own doing: the frame depends
+    // on the state outside. This holds while a change of the frame is
+    // still under way there and the object is dirty.
+    uint64_t rev = st->rev;
+    int outside_found = 0;
+    for (struct world *w = objex_world; objex_world_is_own(w, f->start); w = w->parent) {
+        struct saved *outside = (struct saved *)map_get(&w->states, (uintptr_t)obj);
+        if (outside) {
+            rev = outside->rev;
+            outside_found = 1;
+        }
+    }
+    if ((st->flags & SIDE_DIRTY) && !outside_found) {
         f->tainted = 1;
         return;
     }
     if (in_heap(obj) && st->born > f->start)
         return; // made by the frame itself: its state follows from the rest
     st->flags |= SIDE_SEEN;
-    // In a world the frame made, an object the frame changed there is
-    // what it was outside, plus the frame's own doing: the frame depends
-    // on the state outside.
-    uint64_t rev = st->rev;
-    for (struct world *w = objex_world; objex_world_is_own(w, f->start); w = w->parent) {
-        struct saved *outside = (struct saved *)map_get(&w->states, (uintptr_t)obj);
-        if (outside)
-            rev = outside->rev;
-    }
     add_dep(f, (uintptr_t)obj, rev);
 }
 

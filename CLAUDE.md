@@ -35,6 +35,10 @@ ctest --test-dir build -R 'Run.kept$' --output-on-failure
 build/tests/objc_abi_tests --gtest_filter='Cases/Abi.Compile/ivars'
 ```
 
+The programs in `examples/` are built by `make all` (rules in
+`examples/build.cmake`, included from `tests/run/CMakeLists.txt`) but not
+run: `build/host/objex-host build/examples/NAME`.
+
 Run a built program by hand, or regenerate a run test's expected output
 (review the output first, then redirect it to `tests/run/NAME.out`):
 

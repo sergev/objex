@@ -166,6 +166,7 @@ Measured by `make bench`; [docs/Cost.md](docs/Cost.md) has the tables.
 | [host/](host/) | `objex-host`, which runs a program inside a macOS process, and the program's C library for it |
 | [tests/run/](tests/run/) | programs that are linked with the runtime and run, with their expected output |
 | [tests/bench/](tests/bench/) | the benchmark |
+| [examples/](examples/) | small programs from the intended domains: a spreadsheet, a type checker, a budget planner |
 
 ## Building and testing
 
@@ -237,5 +238,6 @@ reserves. So every part of it is compiled with `-ffixed-x18` (by zig:
 `build/libobjex.a` is the runtime and the library. It is linked whole,
 because the runtime finds some classes by name. The program includes
 `<objex.h>` and declares what it uses of C itself,
-such as `int printf(const char *, ...);`. The tests in
-[tests/run/](tests/run/) are examples.
+such as `int printf(const char *, ...);`. The programs in
+[examples/](examples/) are built this way, and so are the tests in
+[tests/run/](tests/run/).
