@@ -202,6 +202,33 @@ static int is_machinery(Class owner)
     return 0;
 }
 
+// Whether a send of this method to an object of class cls needs the
+// runtime at all (dispatch.c): if not, objc_msgSend jumps to the method.
+int objex_fast(Class cls, struct method_info *m)
+{
+    if (m->kind == KIND_PLAIN)
+        return FAST_ALWAYS;
+    if (info_of(cls)->meta) {
+        // The receiver is a class. A Value class's own methods make
+        // Values, which are one object for each content anyway.
+        Class instance = objex_class_named(cls->name);
+        if (instance && objex_is_value(instance))
+            return FAST_ALWAYS;
+    } else if (objex_is_value(cls)) {
+        // A Value's questions are plain calls. Its init, which ends its
+        // making, and a change, which may be a fault, are not.
+        if (m->kind == KIND_QUESTION || (m->kind == KIND_CONSTRUCTOR && !m->init))
+            return FAST_ALWAYS;
+        return FAST_NEVER;
+    }
+    if (m->kind == KIND_CONSTRUCTOR)
+        return FAST_ALWAYS;
+    // A question that is not remembered only records what it consults.
+    if (m->kind == KIND_QUESTION && !m->rememberable)
+        return FAST_NO_FRAME;
+    return FAST_NEVER;
+}
+
 static struct map described; // struct objc_method * -> struct method_info *
 
 struct method_info *objex_describe(Class owner, struct objc_method *method)

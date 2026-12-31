@@ -1,6 +1,8 @@
 numbers 42 1.5 1 99 123456789012345
 equal 1 0 0, real 0 1
 one object for one number 1
+classes NSSmallNumber NSNumber NSNumber; huge 9223372036854775807, negative -5 -5, same huge 1
+a small number is a Number 1, equal to the same real 0
 boxed 42
 strings 'hi' 2, 'a longer constant string' 24, 'αβγ' 6, 'made at run time'
 classes NSSmallString NSConstantString NSString

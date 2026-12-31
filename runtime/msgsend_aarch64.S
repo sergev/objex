@@ -1,10 +1,12 @@
 // objc_msgSend for aarch64 (docs/ObjC_Runtime.md §6.1), and the call the
 // runtime makes when it must get control back after a method.
 //
-// The caller has set up the call as if it called the method itself. The
-// argument registers are saved as a struct image (kept.h) and given to
-// objex_dispatch, which either names the method to jump to, with the
-// arguments as they were, or has put a result in the image.
+// The caller has set up the call as if it called the method itself. For
+// most sends the method is found in the class's cache and entered by a
+// jump at once. For the rest the argument registers are saved as a struct
+// image (kept.h) and given to objex_dispatch, which either names the
+// method to jump to, with the arguments as they were, or has put a result
+// in the image.
 //
 // A nil receiver returns zero in every return register. A struct returned
 // in memory is not zeroed here: the compiler does that before the send.
@@ -19,6 +21,96 @@ objc_msgSend:
 objc_msgSend_stret:
     .cfi_startproc
     cbz     x0, 2f
+
+    // The fast path: find the method in the cache of the receiver's class,
+    // and jump to it if the cache says that the send needs nothing more
+    // (objex_fast in method.c). Anything out of the ordinary goes to the
+    // slow path, which decides again from the start. Only x9-x17 are used:
+    // the arguments stay as they are.
+    adrp    x9, objex_lazy_sp
+    ldr     x9, [x9, :lo12:objex_lazy_sp]
+    cbnz    x9, 9f                  // a moment waits to be ended
+    ands    x10, x0, #7
+    b.ne    8f                      // packed into the pointer
+    adrp    x9, objex_heap_base
+    ldr     x9, [x9, :lo12:objex_heap_base]
+    sub     x10, x0, x9
+    lsr     x11, x10, #36
+    cbnz    x11, 3f
+    // An object in the heap: its chunk gives the class, and its side
+    // entry says whether it is alive.
+    adrp    x9, objex_chunks
+    ldr     x9, [x9, :lo12:objex_chunks]
+    lsr     x11, x10, #16
+    ldr     x11, [x9, x11, lsl #3]
+    cbz     x11, 9f
+    ldr     x12, [x11, #8]          // chunk->base
+    ldr     w13, [x11, #16]         // chunk->stride
+    sub     x12, x0, x12
+    udiv    x12, x12, x13
+    ldr     x13, [x11, #32]         // chunk->side
+    lsl     x12, x12, #5
+    ldr     w12, [x13, x12]         // side->rc
+    cbz     w12, 9f                 // dead: the slow path says so
+    ldr     x14, [x11]              // chunk->cls
+    ldr     x15, [x14, #112]        // its class_info
+    cbz     x15, 9f
+    b       4f
+3:
+    // An object the compiler laid out starts with its class.
+    ldr     x14, [x0]
+    cbz     x14, 9f
+    ldr     x15, [x14, #112]
+    cbz     x15, 9f
+    ldrb    w12, [x15, #20]         // meta: the receiver is a class
+    cbz     w12, 4f
+    ldr     x12, [x0, #112]
+    cbz     x12, 9f
+    ldrb    w13, [x12, #22]         // initialized
+    cbz     w13, 9f
+4:
+    ldr     x16, [x15, #128]        // cache
+    cbz     x16, 9f
+    ldr     w17, [x15, #136]        // cache_mask
+    ldr     x9, [x1]                // the selector's name
+    lsr     x10, x9, #3
+    ldr     x11, =0x9E3779B97F4A7C15
+    mul     x10, x10, x11
+    lsr     x10, x10, #24
+5:
+    and     x10, x10, x17
+    add     x12, x16, x10, lsl #5
+    ldr     x13, [x12]
+    cmp     x13, x9
+    b.eq    6f
+    cbz     x13, 9f                 // not in the cache yet
+    add     x10, x10, #1
+    b       5b
+6:
+    ldr     x13, [x12, #24]         // fast
+    cbz     x13, 9f
+    cmp     x13, #1
+    b.eq    7f
+    adrp    x13, objex_top
+    ldr     x13, [x13, :lo12:objex_top]
+    cbnz    x13, 9f                 // a frame records what is consulted
+7:
+    ldr     x16, [x12, #8]          // imp
+    br      x16
+8:
+    // A small string or a small number: its class is in a table, by the
+    // low three bits, once a first send has found it.
+    adrp    x9, objex_tag_class
+    add     x9, x9, :lo12:objex_tag_class
+    ldr     x14, [x9, x10, lsl #3]
+    cbz     x14, 9f
+    ldr     x15, [x14, #112]
+    cbz     x15, 9f
+    b       4b
+    .ltorg
+
+9:
+    // The slow path.
     stp     x29, x30, [sp, #-224]!
     .cfi_def_cfa_offset 224
     .cfi_offset 29, -224

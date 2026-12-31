@@ -72,6 +72,13 @@ struct cache_entry {
     const char *name;
     IMP imp;
     struct method_info *m;
+    uint64_t fast; // FAST_*: whether objc_msgSend may jump to imp without asking the runtime
+};
+
+enum {
+    FAST_NEVER,    // the runtime gives the message its meaning
+    FAST_ALWAYS,   // a plain call
+    FAST_NO_FRAME, // a plain call unless a question is being answered or a keeper runs
 };
 
 // The runtime's part of a class, in its extra_data. Metaclasses have one
@@ -133,6 +140,7 @@ void objex_fault(const char *fmt, ...) __attribute__((noreturn, format(printf, 1
 extern uint64_t objex_stamp; // the last stamp given: to a birth, a revision, an answer
 
 struct method_info *objex_describe(Class owner, struct objc_method *method);
+int objex_fast(Class cls, struct method_info *m);
 void objex_forget(id obj);
 void objex_members_changed(Class cls);
 void objex_consult_members(Class cls);

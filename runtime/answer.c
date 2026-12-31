@@ -14,16 +14,20 @@ struct objex_counters objex_counters;
 
 // ---- Entries ----
 
-// What identifies a question. Unused words are zero, so that keys compare
-// as memory.
+// What identifies a question, as words:
+//
+//     the receiver, its birth, the selector's name;
+//     for each integer or pointer argument: the value as the method gets
+//         it, and for an object its birth, which tells it from a later
+//         object at the same address (else 0);
+//     each floating argument.
+//
+// A key has as many words as the method has use for.
+enum { KEY_RECEIVER, KEY_BORN, KEY_NAME, KEY_ARGS, MAX_KEY = KEY_ARGS + 2 * MAX_INT + MAX_FP };
+
 struct key {
-    id receiver;
-    uint64_t receiver_born;
-    const char *name;
-    uint64_t ints[MAX_INT]; // integers and pointers, as the method gets them
-    uint64_t born[MAX_INT]; // for an object: its birth, which tells it from a later
-                            // object at the same address
-    uint64_t fps[MAX_FP];
+    uint32_t n;
+    uint64_t w[MAX_KEY];
 };
 
 enum { STATE_NONE, STATE_DONE, STATE_FAILED, STATE_COMPUTING, STATE_DEAD };
@@ -43,12 +47,13 @@ struct version {
 enum { MAX_OLD = 2 };
 
 struct entry {
-    struct key key;
     struct entry *next;      // in the table's bucket
     struct entry *neighbour; // the next entry about the same receiver
     uint32_t refs;           // the table, and each dep that names the entry
-    uint8_t held;            // bit i: the entry holds a reference to ints[i], a Value
+    uint8_t held;            // bit i: the entry holds a reference to argument i, a Value
     uint8_t state;
+    uint8_t nold;
+    uint8_t nkey;
     struct method_info *m;
     IMP imp;
     SEL op;
@@ -59,39 +64,37 @@ struct entry {
     uint64_t changed_at;       // the stamp of the last different answer
     uint64_t verified_at;      // the epoch in which the answer was last found true
     struct deps deps;
-    struct version old[MAX_OLD]; // the answers before, the last one first
-    uint8_t nold;
+    struct version *old;       // the answers before, the last one first; null if never any
+    uint64_t key[];            // nkey words
 };
 
 static struct entry **table;
 static size_t table_mask, table_count;
 static struct map by_receiver; // receiver -> its first entry
 
-static size_t hash_key(const struct key *k)
+static size_t hash_key(const uint64_t *w, uint32_t n)
 {
-    const uint64_t *w = (const uint64_t *)k;
-    size_t h = 1469598103934665603u;
-    for (size_t i = 0; i < sizeof *k / sizeof *w; i++)
-        h = (h ^ w[i]) * 1099511628211u;
+    size_t h = n;
+    for (uint32_t i = 0; i < n; i++)
+        h = (h ^ w[i]) * 0x9E3779B97F4A7C15u;
     return h ^ h >> 29;
 }
 
-static struct entry *find_entry(const struct key *k, int create)
+// The entry of a question, made if there is none yet.
+static struct entry *find_entry(const struct key *k, struct method_info *m)
 {
-    size_t h = hash_key(k);
+    size_t h = hash_key(k->w, k->n);
     if (table)
         for (struct entry *e = table[h & table_mask]; e; e = e->next)
-            if (!memcmp(&e->key, k, sizeof *k))
+            if (e->nkey == k->n && !memcmp(e->key, k->w, k->n * sizeof k->w[0]))
                 return e;
-    if (!create)
-        return 0;
     if (table_count >= table_mask) {
         size_t n = table ? (table_mask + 1) * 2 : 1024;
         struct entry **bigger = calloc(n, sizeof *bigger);
         for (size_t i = 0; table && i <= table_mask; i++) {
             for (struct entry *e = table[i], *next; e; e = next) {
                 next = e->next;
-                size_t slot = hash_key(&e->key) & (n - 1);
+                size_t slot = hash_key(e->key, e->nkey) & (n - 1);
                 e->next = bigger[slot];
                 bigger[slot] = e;
             }
@@ -100,23 +103,24 @@ static struct entry *find_entry(const struct key *k, int create)
         table = bigger;
         table_mask = n - 1;
     }
-    struct entry *e = calloc(1, sizeof *e);
-    e->key = *k;
+    struct entry *e = calloc(1, sizeof *e + k->n * sizeof k->w[0]);
+    memcpy(e->key, k->w, k->n * sizeof k->w[0]);
+    e->nkey = k->n;
     e->refs = 1;
     e->next = table[h & table_mask];
     table[h & table_mask] = e;
     table_count++;
-    struct side *st = state_of(k->receiver);
-    if (in_heap(k->receiver)) {
-        e->neighbour = (struct entry *)map_get(&by_receiver, (uintptr_t)k->receiver);
-        map_put(&by_receiver, (uintptr_t)k->receiver, (uintptr_t)e);
-        st->flags |= SIDE_ASKED;
+    id receiver = (id)k->w[KEY_RECEIVER];
+    if (in_heap(receiver)) {
+        e->neighbour = (struct entry *)map_get(&by_receiver, (uintptr_t)receiver);
+        map_put(&by_receiver, (uintptr_t)receiver, (uintptr_t)e);
+        side_of(receiver)->flags |= SIDE_ASKED;
     }
     // A Value among the arguments is kept alive with the entry, so that
     // an equal Value made later is this one, and the same question.
-    for (int i = 0; i < MAX_INT; i++) {
-        id arg = (id)k->ints[i];
-        if (k->born[i] && (side_of(arg)->flags & SIDE_FROZEN)) {
+    for (int i = 0; i < m->nint; i++) {
+        id arg = (id)k->w[KEY_ARGS + 2 * i];
+        if (k->w[KEY_ARGS + 2 * i + 1] && (side_of(arg)->flags & SIDE_FROZEN)) {
             objc_retain(arg);
             e->held |= 1 << i;
         }
@@ -126,8 +130,10 @@ static struct entry *find_entry(const struct key *k, int create)
 
 static void entry_unref(struct entry *e)
 {
-    if (--e->refs == 0)
+    if (--e->refs == 0) {
+        free(e->old);
         free(e);
+    }
 }
 
 void objex_drop_deps(struct deps *d)
@@ -182,6 +188,8 @@ static void put_version(struct entry *e, const struct version *v)
 // none. The oldest of those is dropped if there is no room.
 static void retire(struct entry *e)
 {
+    if (!e->old)
+        e->old = calloc(MAX_OLD, sizeof *e->old);
     if (e->nold == MAX_OLD)
         drop_version(e, &e->old[--e->nold]);
     memmove(e->old + 1, e->old, e->nold * sizeof e->old[0]);
@@ -204,7 +212,7 @@ void objex_forget(id obj)
     map_remove(&by_receiver, (uintptr_t)obj);
     while (e) {
         struct entry *next = e->neighbour;
-        struct entry **p = &table[hash_key(&e->key) & table_mask];
+        struct entry **p = &table[hash_key(e->key, e->nkey) & table_mask];
         while (*p != e)
             p = &(*p)->next;
         *p = e->next;
@@ -221,7 +229,7 @@ void objex_forget(id obj)
         objex_drop_deps(&e->deps);
         for (int i = 0; i < MAX_INT; i++)
             if (e->held & 1 << i)
-                objc_release((id)e->key.ints[i]);
+                objc_release((id)e->key[KEY_ARGS + 2 * i]);
         e->held = 0;
         entry_unref(e);
         e = next;
@@ -419,23 +427,25 @@ static uint64_t mask(uint64_t v, unsigned size)
 
 static void make_key(struct key *k, struct method_info *m, const struct image *img)
 {
-    memset(k, 0, sizeof *k);
-    k->receiver = (id)img->x[0];
-    k->receiver_born = objex_born_of(k->receiver);
-    k->name = m->name;
+    id receiver = (id)img->x[0];
+    k->w[KEY_RECEIVER] = (uint64_t)receiver;
+    k->w[KEY_BORN] = objex_born_of(receiver);
+    k->w[KEY_NAME] = (uint64_t)m->name;
+    uint64_t *ints = &k->w[KEY_ARGS], *fps = ints + 2 * m->nint;
     int ni = 0, nf = 0;
     for (int i = 0; i < m->argc; i++) {
         struct arg a = m->args[i];
         if (a.cls == ARG_FP) {
-            k->fps[nf] = mask((uint64_t)img->q[nf], a.size);
+            fps[nf] = mask((uint64_t)img->q[nf], a.size);
             nf++;
         } else {
-            k->ints[ni] = mask(img->x[2 + ni], a.size);
-            if (a.cls == ARG_OBJ)
-                k->born[ni] = objex_born_of((id)k->ints[ni]);
+            uint64_t v = mask(img->x[2 + ni], a.size);
+            ints[2 * ni] = v;
+            ints[2 * ni + 1] = a.cls == ARG_OBJ ? objex_born_of((id)v) : 0;
             ni++;
         }
     }
+    k->n = KEY_ARGS + 2 * m->nint + m->nfp;
 }
 
 static int same_answer(struct entry *e, const struct image *img, void *mem)
@@ -479,7 +489,8 @@ static id compute(struct entry *e, struct image *img, int *kept)
     struct frame f = {.parent = objex_top, .kind = FRAME_QUESTION, .start = objex_stamp};
     uint8_t before = e->state;
     void *mem = (void *)img->x[8];
-    objex_frame_consult(&f, e->key.receiver, state_of(e->key.receiver));
+    id receiver = (id)e->key[KEY_RECEIVER];
+    objex_frame_consult(&f, receiver, state_of(receiver));
     e->state = STATE_COMPUTING;
     objex_top = &f;
     objex_counters.ran++;
@@ -550,23 +561,25 @@ static int replay(struct entry *e)
 {
     if (e->state != STATE_DONE && e->state != STATE_FAILED)
         return 0;
-    struct key *k = &e->key;
-    struct side *st = state_of(k->receiver);
-    if (objex_born_of(k->receiver) != k->receiver_born || !st || (st->flags & (SIDE_DIRTY | SIDE_DYING)))
+    id receiver = (id)e->key[KEY_RECEIVER];
+    struct side *st = state_of(receiver);
+    if (objex_born_of(receiver) != e->key[KEY_BORN] || !st ||
+        (st->flags & (SIDE_DIRTY | SIDE_DYING)))
         return 0;
     struct image img = {0};
-    img.x[0] = (uint64_t)k->receiver;
+    img.x[0] = (uint64_t)receiver;
     img.x[1] = (uint64_t)e->op;
+    const uint64_t *ints = &e->key[KEY_ARGS], *fps = ints + 2 * e->m->nint;
     int ni = 0, nf = 0;
     for (int i = 0; i < e->m->argc; i++) {
         struct arg a = e->m->args[i];
         if (a.cls == ARG_FP) {
-            img.q[nf] = k->fps[nf];
+            img.q[nf] = fps[nf];
             nf++;
         } else {
-            if (a.cls == ARG_OBJ && objex_born_of((id)k->ints[ni]) != k->born[ni])
+            if (a.cls == ARG_OBJ && objex_born_of((id)ints[2 * ni]) != ints[2 * ni + 1])
                 return 0;
-            img.x[2 + ni] = k->ints[ni];
+            img.x[2 + ni] = ints[2 * ni];
             ni++;
         }
     }
@@ -597,13 +610,14 @@ void objex_ask(struct image *img, struct method_info *m, IMP imp)
 {
     struct key k;
     make_key(&k, m, img);
-    struct entry *e = find_entry(&k, 1);
+    struct entry *e = find_entry(&k, m);
     e->m = m;
     e->imp = imp;
     e->op = (SEL)img->x[1];
     if (e->state == STATE_COMPUTING)
-        objex_throw_fault("a question asks itself: %c[%s %s]", objex_sign_of(k.receiver),
-                          objex_class_name_of(k.receiver), m->name);
+        objex_throw_fault("a question asks itself: %c[%s %s]",
+                          objex_sign_of((id)img->x[0]),
+                          objex_class_name_of((id)img->x[0]), m->name);
     int kept = 1;
     id thrown;
     if (valid(e)) {

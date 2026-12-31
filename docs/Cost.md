@@ -16,40 +16,43 @@ The terms are those of [Semantics.md](Semantics.md).
 |:--|--:|
 | a C function call | 0.9 |
 | a send to nil | 1.2 |
-| a method of `Object`: `[c class]` | 8 |
-| a question to a Value: `p.x` | 10 |
-| a compiler-written getter: `c.value` | 11 |
-| an atomic object getter: `c.next` | 16 |
+| a method of `Object`: `[c class]` | 3.6 |
+| a question to a Value: `p.x` | 2.7 |
+| a question to a small number: `n.longValue` | 2.5 |
+| a compiler-written getter: `c.value` | 2.7 |
+| an atomic object getter: `c.next` | 8 |
 
-Every send to an object pays about 8 ns: `objc_msgSend` saves the argument
-registers, calls the lookup in C, and restores them. This is the plain
-dispatch, with no fast path in assembly.
+These sends take the fast path of `objc_msgSend`: it finds the receiver's
+class, looks the selector up in the class's cache, and jumps to the
+method. It costs about 2 ns over a call. The atomic getter spends the
+rest keeping its result alive for the caller.
+
+Inside a question or a keeper, a getter takes the slow path, about 10 ns,
+so that what it consults is recorded.
 
 ## Questions
 
 | Send | ns |
 |:--|--:|
-| a remembered question whose answer is known: `c.twice` | 103 |
-| the same with two arguments | 106 |
-| one whose answer consulted ten objects | 102 |
-| a question never asked before (new arguments each time) | 730 |
+| a remembered question whose answer is known: `c.twice` | 27 |
+| the same with two arguments | 42 |
+| one whose answer consulted ten objects | 29 |
+| a question never asked before (new arguments each time) | 450 |
 
-A known answer costs about 100 ns whatever it consulted, as long as
-nothing has changed since it was last checked. That is ten times a plain
-getter: remembering pays only for a method that takes longer than that.
-On every ask the key is cleared, hashed and compared, and it is 184 bytes
-whatever the arguments are. How much of the 100 ns that is has not been
-measured apart.
+A known answer costs about 27 ns whatever it consulted, as long as
+nothing has changed since it was last checked, and 7 ns more for each
+argument. That is ten times a plain getter: remembering pays only for a
+method that takes longer than that.
 
-A new question costs the method, plus about 700 ns to make its entry.
+A new question costs the method, plus about 450 ns to make its entry.
 
 ## Changes
 
 | Send | alone | inside a moment |
 |:--|--:|--:|
-| a compiler-written setter: `c.value = i` | 54 | 11 |
-| a method: `[c bump]` | 55 | 36 |
-| a method that changes another object | 115 | 86 |
+| a compiler-written setter: `c.value = i` | 56 | 13 |
+| a method: `[c bump]` | 60 | 40 |
+| a method that changes another object | 117 | 85 |
 
 A change sent outside a moment is a moment of its own: about 45 ns go to
 opening and ending it. Inside a moment a setter is a jump and a mark. A
@@ -60,58 +63,76 @@ object it changes copied, so that it can be undone.
 
 | What | ns |
 |:--|--:|
-| `c.value = i; c.twice` | 222 |
-| `d.value = i; c.chain`: two questions asked again | 750 |
-| the same, when the inner answer is as before every other time | 490 |
-| `ring[5].value = i; sum10`: a question with ten dependencies | 965 |
-| `c.value = i`, with a keeper that asks `c.twice` | 245 |
-| `d.value = i`, which that keeper did not consult | 59 |
+| `c.value = i; c.twice` | 138 |
+| `d.value = i; c.chain`: two questions asked again | 625 |
+| the same, when the inner answer is as before every other time | 380 |
+| `ring[5].value = i; sum10`: a question with ten dependencies | 960 |
+| `c.value = i`, with a keeper that asks `c.twice` | 172 |
+| `d.value = i`, which that keeper did not consult | 62 |
 
-Asking again costs 150 to 400 ns for each question on top of its method.
+Asking again costs 80 to 300 ns for each question on top of its method.
 A keeper that is not concerned costs nothing to speak of.
 
 ## Objects
 
 | What | ns |
 |:--|--:|
-| `[Cell new]`, released | 65 |
-| a new Value: `[[Point alloc] initWithX:i]` | 86 |
-| a Value equal to an existing one | 102 |
-| a number not seen before: `@(i)` | 229 |
-| a number that exists: `@7` | 130 |
+| `[Cell new]`, released | 53 |
+| a new Value: `[[Point alloc] initWithX:i]` | 84 |
+| a Value equal to an existing one | 98 |
+| a whole number: `@(i)` | 5 |
 
-A number is an object, looked up by content each time it is made.
+A whole number that fits in 61 bits is packed into the pointer, as short
+strings are: making one is arithmetic.
 
 ## Worlds
 
 | What | ns |
 |:--|--:|
-| entering and leaving a world that differs in one object | 100 |
-| the same, asking a question in it and outside | 370 |
+| entering and leaving a world that differs in one object | 103 |
+| the same, asking a question in it and outside | 207 |
 
 The question's method does not run: the answers of both states are known.
 
-## What the numbers say
+## What was improved
 
-- The floor of 8 ns is the dispatch, not the meaning. A lookup cache in
-  assembly would bring it near the cost of a call.
-- A known answer at 100 ns is too dear for small questions. A key of the
-  size of the arguments would cut it; so would not remembering questions
-  that run faster than the lookup.
-- An entry takes about 700 bytes by the sizes of its fields: the key,
-  the answer, and room for two answers before. A program that asks a
-  million different questions holds some 700 MB. The benchmark at first asked
-  200 thousand and stopped there, in a machine of 256 MB; it now asks 50
-  thousand.
-- Asking again is several times the cost of a first answer for small
-  methods: the old answer is kept as a version, and the dependencies are
-  put in order through a map.
-- Making a number costs more than a remembered answer. Small whole
-  numbers packed into the pointer, as short strings are, would cost
-  nothing.
+The first measurement led to three changes. Before and after:
 
-One defect was found by this measurement and is fixed: inside a moment,
-each change that was called from a frame of the runtime left a record in
-the moment's log, so a long moment used memory without bound. A change
-that returns now drops the records that the change around it already
-covers.
+| Send | before | after |
+|:--|--:|--:|
+| a method of `Object` | 8 | 3.6 |
+| a compiler-written getter | 11 | 2.7 |
+| a remembered question whose answer is known | 103 | 27 |
+| a question never asked before | 730 | 450 |
+| a whole number that exists: `@7` | 130 | 5 |
+| a whole number not seen before: `@(i)` | 229 | 5 |
+
+- **A fast path in `objc_msgSend`.** The lookup was a call into C with all
+  argument registers saved. Each cache entry now says whether the send
+  needs the runtime at all, and the assembly jumps to the method if it
+  does not.
+- **A key as long as the question.** The key was 184 bytes for every
+  question, cleared, hashed and compared on each ask. It now has three
+  words and what the arguments need. An entry also took room for two
+  earlier answers; it takes it when it first has one.
+- **Small numbers in the pointer.** A number was an object, looked up by
+  content each time it was made.
+
+## What the numbers say now
+
+- A known answer at 27 ns is still ten times a getter. Not remembering
+  questions that run faster than the lookup remains to be done.
+- An entry takes about 230 bytes by the sizes of its fields, down from
+  about 700. A program that asks a million different questions holds some
+  230 MB.
+- Asking again is the dearest thing left: several hundred nanoseconds for
+  a small method. The old answer is kept as a version, and the
+  dependencies are put in order through a map.
+- A change that is a moment of its own costs 45 ns to open and end the
+  moment, for a setter as for anything else.
+
+One defect was found by the first measurement and is fixed: inside a
+moment, each change that was called from a frame of the runtime left a
+record in the moment's log, so a long moment used memory without bound. A
+change that returns now drops the records that the change around it
+already covers.

@@ -37,6 +37,14 @@ int main(void)
         printf("equal %d %d %d, real %d %d\n", [n isEqual:@42], [n isEqual:@42.0], [n isEqual:@43],
                n.isReal, d.isReal);
         printf("one object for one number %d\n", same(n, @(40 + 2)));
+        // A whole number that fits is packed into the pointer; one that
+        // does not, and a real one, are objects.
+        Number *huge = @0x7fffffffffffffffLL, *negative = @(-5);
+        printf("classes %s %s %s; huge %ld, negative %ld %g, same huge %d\n",
+               [[n class] name], [[huge class] name], [[d class] name], huge.longValue,
+               negative.longValue, negative.doubleValue, same(huge, @0x7fffffffffffffffLL));
+        printf("a small number is a Number %d, equal to the same real %d\n",
+               [n isKindOf:[Number class]], [n isEqual:@42.0]);
         int x = 6;
         Number *boxed = @(x * 7);
         printf("boxed %d\n", boxed.intValue);

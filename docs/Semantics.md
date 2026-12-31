@@ -383,6 +383,8 @@ new one: `[items with:i]`.
   compiler packs them; a longer one is found among the strings the
   compiler laid out, which the runtime enters at load.
 - `@1` and `@1.0` are two numbers: one is whole and one is not.
+- A whole number that fits in 61 bits is packed into the pointer, like a
+  short string: it is no object in memory, and making it costs nothing.
 - The compiler warns of `==` between literals
   (`-Wobjc-literal-compare`, `-Wobjc-string-compare`). In objex the
   comparison is sound.
@@ -514,6 +516,11 @@ How the runtime does this:
   for each object that differs in it, and exchanges it with the row on
   entry and exit. A copy holds its own references to the objects its
   strong ivars name.
+- **Sends that need nothing.** Each entry of a class's method cache says
+  whether a send of that method needs the runtime: a method of `Object`,
+  a question to a Value, a constructor, and outside any question a
+  compiler-written getter, do not. `objc_msgSend` finds the entry and
+  jumps to the method.
 - **Calls that return to the runtime.** To remember an answer, to undo a
   failed change, and to end a moment made of one change, `objc_msgSend`
   must get control when the method returns or throws. For those sends it
@@ -531,7 +538,7 @@ How the runtime does this:
 ## 14. Open
 
 - **Cost.** [Cost.md](Cost.md) has the measurements. A send costs about
-  8 ns before any meaning is added, a known answer about 100 ns, a change
+  3 ns before any meaning is added, a known answer about 27 ns, a change
   that is a moment of its own about 55 ns. The runtime remembers every
   question it can (§6), which makes the fault of §7 certain but does not
   pay for small questions.

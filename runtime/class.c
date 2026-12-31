@@ -7,7 +7,7 @@
 static struct map class_names; // unique name -> Class
 static Class *all_classes;     // classes and metaclasses, for cache flushes
 static size_t all_count, all_cap;
-static Class tag_class[8];
+Class objex_tag_class[8]; // by the low three bits of a packed object; read by objc_msgSend
 
 static void remember(Class cls)
 {
@@ -158,6 +158,21 @@ IMP objex_own_method(Class cls, const char *name)
 
 static size_t cache_slot(const char *name) { return ((uintptr_t)name >> 3) * 0x9E3779B97F4A7C15u >> 24; }
 
+// objc_msgSend reads these structures itself (msgsend_aarch64.S): the
+// offsets it uses are those checked here.
+_Static_assert(offsetof(struct objc_class, extra_data) == 112, "msgsend_aarch64.S");
+_Static_assert(offsetof(struct class_info, meta) == 20, "msgsend_aarch64.S");
+_Static_assert(offsetof(struct class_info, initialized) == 22, "msgsend_aarch64.S");
+_Static_assert(offsetof(struct class_info, cache) == 128, "msgsend_aarch64.S");
+_Static_assert(offsetof(struct class_info, cache_mask) == 136, "msgsend_aarch64.S");
+_Static_assert(offsetof(struct chunk, cls) == 0 && offsetof(struct chunk, base) == 8 &&
+               offsetof(struct chunk, stride) == 16 && offsetof(struct chunk, side) == 32,
+               "msgsend_aarch64.S");
+_Static_assert(sizeof(struct side) == 32 && offsetof(struct side, rc) == 0, "msgsend_aarch64.S");
+_Static_assert(sizeof(struct cache_entry) == 32 && offsetof(struct cache_entry, imp) == 8 &&
+               offsetof(struct cache_entry, fast) == 24, "msgsend_aarch64.S");
+_Static_assert(HEAP_BITS == 36 && CHUNK_BITS == 16, "msgsend_aarch64.S");
+
 static struct cache_entry *cache_add(struct class_info *info, const char *name, IMP imp,
                                      struct method_info *m)
 {
@@ -178,6 +193,7 @@ static struct cache_entry *cache_add(struct class_info *info, const char *name, 
     info->cache[i].name = name;
     info->cache[i].imp = imp;
     info->cache[i].m = m;
+    info->cache[i].fast = objex_fast(info->cls, m);
     info->cache_count++;
     return &info->cache[i];
 }
@@ -265,16 +281,19 @@ static void initialize(Class cls)
         ((void (*)(id, SEL))imp)(cls, sel);
 }
 
-// The class of small strings, the only tagged objects the compiler makes
-// (§5.7). The library defines it.
+// The classes of the objects that are packed into the pointer: small
+// strings, which the compiler makes (§5.7), with tag 4, and the library's
+// small whole numbers, with tag 1. The library defines the classes.
 static Class tagged_class(id obj)
 {
     unsigned tag = (uintptr_t)obj & 7;
-    if (!tag_class[tag] && tag == 4)
-        tag_class[tag] = objex_class_named("NSSmallString");
-    if (!tag_class[tag])
+    if (!objex_tag_class[tag] && tag == 4)
+        objex_tag_class[tag] = objex_class_named("NSSmallString");
+    if (!objex_tag_class[tag] && tag == 1)
+        objex_tag_class[tag] = objex_class_named("NSSmallNumber");
+    if (!objex_tag_class[tag])
         objex_fault("message to a tagged object of unknown kind %u", tag);
-    return tag_class[tag];
+    return objex_tag_class[tag];
 }
 
 // An object in the heap has the class of its chunk. Any other object is
