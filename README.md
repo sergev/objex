@@ -25,6 +25,35 @@ dynamically dispatched objects living in a shared heap. objex provides a
 different runtime behind the same ABI, so the same compiled code runs under a
 different computational model.
 
+## The model
+
+An objex program is not run, it is *kept true*.
+
+- A message whose method returns a value is a **question**. It alters
+  nothing, so the runtime may remember the answer, and it records which
+  objects the answer consulted.
+- A message whose method returns `void` is a **change**. It alters its
+  receiver. The runtime then works out again only the answers that
+  consulted a changed object.
+- `@autoreleasepool { … }` is a **moment**: its changes take effect
+  together, and an exception that leaves it undoes them.
+- `@synchronized (w) { … }` enters a **world**: changes made inside are
+  seen only there, for what-if questions and search.
+- A **keeper** is a block the runtime runs again whenever what it
+  consulted has changed.
+
+```objc
+[World keep:^{ printf("total %ld\n", cart.total); }];
+@autoreleasepool { [cart add:a]; [cart add:b]; }    // prints once
+@synchronized (w) { a.price = 7; t = cart.total; }  // outside, nothing happened
+```
+
+The intended use is incremental and speculative computation: compilers and
+language servers, build graphs, spreadsheets, models behind user
+interfaces, planners. [docs/Semantics.md](docs/Semantics.md) defines the
+language; [docs/ObjC_Runtime.md](docs/ObjC_Runtime.md) describes the
+compiled code it has to work with.
+
 ## Constraints
 
 1. **The compiler is untouched.** We use a stock Objective-C compiler, with no
@@ -59,4 +88,17 @@ compiler, and the runtime author gets full control over semantics.
 
 ## Status
 
-Early design stage.
+The runtime boundary is captured and tested, and the semantics are
+designed. Of the runtime there is a seed in [runtime/](runtime/): it loads
+classes and sends messages to them, and nothing more.
+
+`make test` runs two kinds of tests:
+
+- [tests/cases/](tests/cases/) are compiled only, and their output is
+  compared with [tests/golden/](tests/golden/). They need `clang`.
+- [tests/run/](tests/run/) are linked with the runtime and run. The
+  GNUstep 2.0 ABI exists for ELF only, so they are static aarch64 Linux
+  programs. They need `zig` (for the C library and the linker) and, on a
+  host that is not aarch64 Linux, `qemu-system-aarch64`; the build
+  downloads a Linux kernel for it. Without these tools the run tests are
+  skipped.

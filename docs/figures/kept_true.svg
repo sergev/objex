@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300">
+<rect width="760" height="300" fill="white"/>
+<rect x="20" y="20" width="230" height="50" rx="3" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.3"/>
+<text x="135" y="41.01" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">keeper</text>
+<text x="135" y="59.14" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">^{ printf(… cart.total) }</text>
+<text x="135" y="92" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#e8342c" text-anchor="middle">runs again</text>
+<rect x="400" y="20" width="200" height="50" rx="3" fill="#d5e8d4" stroke="#82b366" stroke-width="1.3"/>
+<text x="500" y="41.01" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">answer of</text>
+<text x="500" y="59.14" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">cart.total</text>
+<text x="610" y="50" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#e8342c" text-anchor="start">asked again</text>
+<line x1="250" y1="45" x2="394.4" y2="45" stroke="#333333" stroke-width="1.2"/>
+<polygon points="400,45 393.55,47.73 393.55,42.27" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="325" y="37" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">consulted</text>
+<rect x="270" y="190" width="150" height="44" rx="3" fill="#dae8fc" stroke="#e8342c" stroke-width="1.3"/>
+<text x="345" y="208.01" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">a</text>
+<text x="345" y="226.14" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">revision 5 → 9</text>
+<rect x="445" y="190" width="130" height="44" rx="3" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.3"/>
+<text x="510" y="208.01" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">cart</text>
+<text x="510" y="226.14" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">revision 7</text>
+<rect x="600" y="190" width="130" height="44" rx="3" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.3"/>
+<text x="665" y="208.01" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">b</text>
+<text x="665" y="226.14" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#333333" text-anchor="middle">revision 6</text>
+<line x1="450" y1="70" x2="353.59" y2="185.7" stroke="#e8342c" stroke-width="1.6"/>
+<polygon points="350,190 352.03,183.3 356.22,186.79" fill="#e8342c" stroke="none" stroke-width="1"/>
+<line x1="505" y1="70" x2="509.77" y2="184.4" stroke="#333333" stroke-width="1.2"/>
+<polygon points="510,190 507.01,183.67 512.46,183.44" fill="#333333" stroke="none" stroke-width="1"/>
+<line x1="560" y1="70" x2="656.41" y2="185.7" stroke="#333333" stroke-width="1.2"/>
+<polygon points="660,190 653.78,186.79 657.97,183.3" fill="#333333" stroke="none" stroke-width="1"/>
+<text x="335" y="130" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#e8342c" text-anchor="middle">price, count</text>
+<text x="480" y="150" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">items</text>
+<text x="672" y="130" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">taken as it is</text>
+<rect x="20" y="190" width="180" height="44" rx="3" fill="#f5f5f5" stroke="#999999" stroke-width="1.3"/>
+<text x="110" y="217.07" font-family="Menlo, Courier, monospace" font-size="14.5" fill="#333333" text-anchor="middle">a.count = 3</text>
+<line x1="200" y1="212" x2="264.4" y2="212" stroke="#e8342c" stroke-width="1.6" stroke-dasharray="5,4"/>
+<polygon points="270,212 263.55,214.73 263.55,209.27" fill="#e8342c" stroke="none" stroke-width="1"/>
+<text x="110" y="258" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">a change: a is dirty,</text>
+<text x="110" y="277" font-family="Helvetica, Arial, sans-serif" font-size="14.5" fill="#777777" text-anchor="middle">then gets revision 9</text>
+</svg>

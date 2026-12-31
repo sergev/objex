@@ -164,6 +164,11 @@ sign that the layout is not yet computed. *(class_def, ivars)*
 The superclass, when in another module, is the undefined symbol
 `._OBJC_CLASS_Super`. Clang reads nothing from it at compile time.
 
+A root class needs no instance variables: `Bare`, declared without an
+`isa`, compiles with `ivars` null and `instance_size` 0, and its subclass
+`Leaf` starts its own ivars at offset 0. No code the compiler emits reads
+an `isa` from an instance. *(bare_root)*
+
 These lists hang off the structures:
 
 | List | Header | Entry |
@@ -194,8 +199,12 @@ ivars get a default-visibility global; `@private`, `@package`, and ivars
 declared in an extension or `@implementation` get a hidden one. *(ivars)*
 
 Every access, in the class or out of it (`s->pub`), loads the variable and
-adds it to the object address. The compiler never uses a constant offset.
-So the variable must hold the final offset before code that uses it runs.
+adds it to the object address. The compiler never uses a constant offset,
+at `-O2` either: each access is still a load of the variable. The value
+is zero-extended to 64 bits (`ldr w8`, then `[x0, x8]`), so an offset is an
+unsigned number below 4 GB and an ivar cannot lie before the object's
+address. The variable must hold the final offset before code that uses it
+runs. *(ivars, ivars_O2)*
 
 The initial values are offsets from the start of the class's own ivars
 (`pub` 0, `obj` 8, `c` 16 in `Shape`), not from the object's start. A
@@ -303,6 +312,13 @@ identical ones in different modules merge at link time:
 The name strings are `.objc_sel_name_NAME` and the type strings
 `.objc_sel_types_TYPES`. A `SEL` is the address of a pair; `@selector(a) ==
 s` compares addresses. *(selectors, msg_send)*
+
+The types of a typed selector start with the return type, so the selector
+of a send tells whether a result is expected: `add:` is `v24@0:8q16`, the
+setter of `o.count = 2` is `setCount:` with the same types, a `oneway
+void` method is `Vv24@0:8q16`, and the getter `total` is `q16@0:8`. A send
+through `id` takes its types from a visible declaration of the selector
+and gives the same typed selector. *(questions)*
 
 ### 5.7 Constant strings
 
@@ -533,8 +549,15 @@ void  objc_autoreleasePoolPop(void *);
 ```
 
 `@autoreleasepool { … }` is a push, the body, and a pop of the pushed value
-on every exit, including `return`. The same calls are made with and without
-ARC. *(autoreleasepool, autoreleasepool_mrr)*
+on every normal exit, including `return`. The same calls are made with and
+without ARC. *(autoreleasepool, autoreleasepool_mrr)*
+
+An exception that passes through the block does not pop: the function gets
+no landing pad for the pool, with ARC, without it, and with
+`-fobjc-arc-exceptions` alike. `@synchronized` in the same position does
+call `objc_sync_exit` from a cleanup (§10). Inside a `@try`, the pop itself
+is an `invoke`: an exception thrown by `objc_autoreleasePoolPop` reaches
+the handlers. *(pool_unwind, pool_unwind_arc, pool_unwind_arc_exceptions)*
 
 ### 7.5 dealloc and `.cxx_destruct`
 

@@ -26,3 +26,5 @@ target_compile_definitions(objc_abi_tests PRIVATE
 
 include(GoogleTest)
 gtest_discover_tests(objc_abi_tests)
+
+add_subdirectory(run)
