@@ -38,6 +38,10 @@
 
 @end
 
+@implementation Block
+- (id)copy { return _Block_copy(self); }
+@end
+
 @implementation Protocol
 - (const char *)name { return objex_protocol_name(self); }
 @end

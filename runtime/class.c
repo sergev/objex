@@ -52,6 +52,17 @@ void objex_register_class(Class cls)
     cls->isa->super_class = cls->super_class ? cls->super_class->isa : cls;
 }
 
+// Makes a class the runtime defines itself, with no metaclass, a subclass
+// of one the compiler laid out: the classes of blocks become subclasses of
+// the library's Block.
+void objex_adopt_class(Class cls, Class super)
+{
+    if (cls->extra_data)
+        return;
+    new_info(cls, 0);
+    cls->super_class = super;
+}
+
 // Gives the ivars of cls their places after those of the superclass. The
 // initial values of the offset variables are not used, except to see which
 // bitfields share a unit (§5.2).

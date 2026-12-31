@@ -161,7 +161,7 @@ Measured by `make bench`; [docs/Cost.md](docs/Cost.md) has the tables.
 | [docs/ObjC_Runtime.md](docs/ObjC_Runtime.md) | what Clang emits for the GNUstep 2.0 ABI: the boundary the runtime stands behind |
 | [docs/Cost.md](docs/Cost.md) | measurements |
 | [runtime/](runtime/) | the runtime, in C, with `objc_msgSend` in assembly |
-| [lib/](lib/) | the library: `Object`, `World`, `Keeper`, `Fault`, and the literals' classes `Number`, `String`, `Array`, `Dictionary`; [lib/objex.h](lib/objex.h) is the one header a program includes |
+| [lib/](lib/) | the library: `Object`, `World`, `Keeper`, `Fault`, `Block`, and the literals' classes `Number`, `String`, `Array`, `Dictionary`; [lib/objex.h](lib/objex.h) is the one header a program includes |
 | [tests/cases/](tests/cases/), [tests/golden/](tests/golden/) | sources that are compiled only, and their expected IR and assembly: the facts of `ObjC_Runtime.md` |
 | [host/](host/) | `objex-host`, which runs a program inside a macOS process, and the program's C library for it |
 | [tests/run/](tests/run/) | programs that are linked with the runtime and run, with their expected output |

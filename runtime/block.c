@@ -44,10 +44,21 @@ struct byref {
     void (*destroy)(struct byref *);
 };
 
-// The classes of blocks. They answer no messages yet.
+// The classes of blocks. When the library's class Block is loaded, they
+// become its subclasses, and answer its messages and those of Object.
 struct objc_class _NSConcreteStackBlock = {.name = "Block"};
 struct objc_class _NSConcreteGlobalBlock = {.name = "Block"};
 struct objc_class _NSConcreteMallocBlock = {.name = "Block"};
+
+void objex_block_classes(void)
+{
+    Class block = objex_class_named("Block");
+    if (!block)
+        return;
+    objex_adopt_class(&_NSConcreteStackBlock, block);
+    objex_adopt_class(&_NSConcreteGlobalBlock, block);
+    objex_adopt_class(&_NSConcreteMallocBlock, block);
+}
 
 int objex_is_block(id obj)
 {

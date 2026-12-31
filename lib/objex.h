@@ -41,6 +41,13 @@ __attribute__((objc_root_class))
 - (id)copy;
 @end
 
+// The class of blocks: the runtime makes the classes of block literals
+// its subclasses when the library is loaded.
+@interface Block : Object
+// A block on the stack is moved to the heap; one there is retained.
+- (id)copy;
+@end
+
 // The objects of @protocol(P).
 @interface Protocol : Object
 - (const char *)name;

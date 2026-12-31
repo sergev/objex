@@ -11,18 +11,11 @@ int printf(const char *, ...);
 @interface Cell : Object
 @property String *name;
 @property long input;
-@property (nonatomic) long (^formula)(void);
+@property (copy) long (^formula)(void);
 @property (readonly) long value;
 @end
 
 @implementation Cell
-// The setter the compiler writes for a block property sends -copy, which
-// the runtime's blocks do not answer. Storing to the ivar under ARC
-// copies the block (objc_retainBlock).
-- (void)setFormula:(long (^)(void))f
-{
-    _formula = f;
-}
 - (long)value
 {
     // Output inside a question is the program's own business (§7). Here

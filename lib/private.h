@@ -21,6 +21,7 @@ void objex_fault(const char *fmt, ...) __attribute__((noreturn));
 id objex_value_intern(id value);
 id objex_all(Class cls);
 
+id _Block_copy(id block);
 id objc_retain(id obj);
 void objc_release(id obj);
 id objc_autorelease(id obj);

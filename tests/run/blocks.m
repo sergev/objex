@@ -4,8 +4,12 @@
 
 static int live;
 
+typedef int (^IntBlock)(int);
+typedef void (^Action)(void);
+
 @interface Thing : Object
 @property (nonatomic) int value;
+@property (copy) IntBlock rule;   // the setter sends -copy
 @end
 @implementation Thing
 - (instancetype)init
@@ -15,9 +19,6 @@ static int live;
 }
 - (void)dealloc { live--; }
 @end
-
-typedef int (^IntBlock)(int);
-typedef void (^Action)(void);
 
 static IntBlock adder(int n)
 {
@@ -97,6 +98,18 @@ int main(void)
         peek();
         t = nil;
         peek();
+    }
+
+    // Blocks answer messages: they are instances of Block.
+    {
+        int base = 100;
+        IntBlock onStack = ^(int x) { return x + base; };
+        IntBlock copied = [onStack copy];
+        printf("copied block %d, a Block %d, responds to copy %d\n", copied(1),
+               [copied isKindOf:[Block class]], [copied respondsTo:@selector(copy)]);
+        Thing *t = [Thing new];
+        t.rule = ^(int x) { return x * base; };
+        printf("copy property %d\n", t.rule(3));
     }
     return 0;
 }

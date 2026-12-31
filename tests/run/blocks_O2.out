@@ -10,3 +10,5 @@ replaced: value 9, live 1
 end: live 0
 weak capture alive 1
 weak capture alive 0
+copied block 101, a Block 1, responds to copy 1
+copy property 300

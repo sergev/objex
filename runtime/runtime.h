@@ -103,6 +103,7 @@ struct class_info {
 static inline struct class_info *info_of(Class cls) { return cls->extra_data; }
 
 void objex_register_class(Class cls);
+void objex_adopt_class(Class cls, Class super);
 void objex_realize(Class cls);
 Class objex_class_of(id obj);
 Class objex_class_named(const char *name);
@@ -202,6 +203,7 @@ id objc_autorelease(id obj);
 void objex_weak_clear(id obj);
 
 int objex_is_block(id obj);
+void objex_block_classes(void); // block.c
 void objex_block_retain(id block);
 id _Block_copy(id block);
 void _Block_release(id block);

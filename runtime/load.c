@@ -59,6 +59,8 @@ void __objc_load(struct objc_init *init)
         if (a->name && a->ref && *a->ref)
             objex_name_class(a->name, *a->ref);
 
+    objex_block_classes();
+
     // Categories: those of this module, and those that waited for a class.
     int attached = 0;
     for (struct objc_category *c = init->cat_begin; c < init->cat_end; c++) {
