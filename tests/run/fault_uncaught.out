@@ -1,0 +1,3 @@
+start
+objex: uncaught exception of class Thing (unwinder code 5)
+check: the program failed, as expected

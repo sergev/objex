@@ -1,0 +1,3 @@
+start
+objex: copy of an object of class Thing, which is not a Value
+check: the program failed, as expected

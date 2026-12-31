@@ -6,6 +6,7 @@
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <unistd.h>
 
 int main(void)
@@ -23,7 +24,9 @@ int main(void)
     waitpid(pid, &status, 0);
     dprintf(1, "\n[objex exit %d]\n",
             WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
-    sync();
+    // Wait until the console has sent everything: powering off drops
+    // what is still in its buffer.
+    tcdrain(1);
     reboot(RB_POWER_OFF);
     return 0;
 }

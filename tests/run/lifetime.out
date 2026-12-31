@@ -1,0 +1,24 @@
+scope has a, live 1
+dealloc a
+after scope: live 0
+chain: live 4
+dealloc other
+other cleared: live 3
+dealloc head
+dealloc middle
+dealloc tail
+after chain: live 0
+in pool: live 1, pooled
+dealloc pooled
+after pool: live 0
+weak set: target target
+dealloc target
+weak after: 1 1
+dealloc owner
+copied weak: 1, live 0
+immortal: 1 1
+label label, same object 1
+number 7
+dealloc n
+structs 1 2 3 4 5 6
+end: live 0

@@ -1,0 +1,3 @@
+start
+objex: message to a dead object of class Thing
+check: the program failed, as expected

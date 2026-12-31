@@ -8,8 +8,9 @@ Objective-C and the compiled code is what
 new. References written R§6.1 point into that document; plain §6 is a
 section of this one.
 
-Nothing here is implemented yet. The document is the design the runtime
-will be built to, and §14 lists what is still open.
+The runtime does not have this meaning yet: so far it runs programs the
+usual way, on the object layout of §4. The document is the design it is
+being built to, and §14 lists what is still open.
 
 ## 1. The idea
 

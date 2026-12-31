@@ -89,8 +89,18 @@ compiler, and the runtime author gets full control over semantics.
 ## Status
 
 The runtime boundary is captured and tested, and the semantics are
-designed. Of the runtime there is a seed in [runtime/](runtime/): it loads
-classes and sends messages to them, and nothing more.
+designed. The runtime in [runtime/](runtime/) and the library in
+[lib/](lib/) run Objective-C programs with the usual meaning so far:
+
+- objects as headerless rows in per-class tables, with the class found
+  from the address and the reference counts kept beside the rows;
+- message sending, categories, `+load` and `+initialize`;
+- ARC, `__weak`, autorelease pools, properties, blocks, exceptions;
+- the root class `Object` and the classes of the literals: `Number`,
+  `String`, `Array`, `Dictionary`.
+
+The new meaning (questions, changes, moments, worlds) comes next. Not
+supported: Objective-C++, threads, and targets other than aarch64 Linux.
 
 `make test` runs two kinds of tests:
 

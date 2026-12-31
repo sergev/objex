@@ -1,0 +1,19 @@
+load Shape
+load Square
+main
+initialize Shape
+shape (category): 0 - 0 0 0 0 0 0
+shape (category): 1 c 2.5 3.5 1 5 4.5 -6
+pub from outside 1
+initialize Square
+square: 1 c 2.5 3.5 1 5 4.5 -6
+  square: t 7
+area 8.75, sides 4
+ivars keep apart: 1 7
+class Square, superclass Shape, root's superclass none
+kind of: 1 1 0
+responds: 1 0
+class object: 1 Square
+reused 1, zeroed 1
+sum 200010000
+empty objects differ: 1

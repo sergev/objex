@@ -1,58 +1,114 @@
-// The seed of the runtime: enough to load classes and send messages to
-// them, so that the run tests have something to link with. Instances,
-// questions and changes (docs/Semantics.md) are not here yet.
-#include <stdio.h>
+// Loading: what a module registers with __objc_load (docs/ObjC_Runtime.md §4).
 #include <stdlib.h>
 #include <string.h>
 
-#include "abi.h"
+#include "runtime.h"
 
-enum { MAX_CLASSES = 1024 };
-static Class classes[MAX_CLASSES];
-static int nclasses;
+// Categories whose class is not loaded yet.
+static struct objc_category **waiting;
+static size_t waiting_count, waiting_cap;
 
-static void fault(const char *what, const char *a, const char *b)
+// All protocols, to give them a class when the library's Protocol loads.
+static struct objc_protocol **protocols;
+static size_t protocol_count, protocol_cap;
+
+static void add_methods(Class cls, struct objc_method_list *l)
 {
-    fprintf(stderr, "objex: %s %s %s\n", what, a, b);
-    abort();
+    if (!l || !l->count)
+        return;
+    // In front, so that a category's method is found before the class's.
+    struct objc_method_list *last = l;
+    while (last->next)
+        last = last->next;
+    last->next = cls->methods;
+    cls->methods = l;
+}
+
+static int attach(struct objc_category *cat)
+{
+    Class cls = objex_class_named(cat->class_name);
+    if (!cls)
+        return 0;
+    add_methods(cls, cat->instance_methods);
+    add_methods(cls->isa, cat->class_methods);
+    if (cat->protocols && cat->protocols->count) {
+        struct objc_protocol_list *last = cat->protocols;
+        while (last->next)
+            last = last->next;
+        last->next = cls->protocols;
+        cls->protocols = cat->protocols;
+    }
+    return 1;
 }
 
 void __objc_load(struct objc_init *init)
 {
-    for (Class *p = init->cls_begin; p < init->cls_end; p++) {
-        Class cls = *p;
-        if (!cls) // the compiler's filler entry (§4)
+    objex_init();
+
+    // Selectors: equal names become equal pointers. The section holds a
+    // zeroed entry too.
+    for (struct objc_selector *s = init->sel_begin; s < init->sel_end; s++)
+        if (s->name)
+            s->name = objex_intern(s->name);
+
+    for (Class *p = init->cls_begin; p < init->cls_end; p++)
+        if (*p)
+            objex_register_class(*p);
+
+    for (struct objc_alias *a = init->alias_begin; a < init->alias_end; a++)
+        if (a->name && a->ref && *a->ref)
+            objex_name_class(a->name, *a->ref);
+
+    // Categories: those of this module, and those that waited for a class.
+    int attached = 0;
+    for (struct objc_category *c = init->cat_begin; c < init->cat_end; c++) {
+        if (!c->class_name)
             continue;
-        if (nclasses == MAX_CLASSES)
-            fault("too many classes at", cls->name, "");
-        classes[nclasses++] = cls;
-        // The compiler leaves the metaclass's superclass null (§5.1).
-        // Class methods are inherited along the superclass chain.
-        if (cls->super_class)
-            cls->isa->super_class = cls->super_class->isa;
+        if (waiting_count == waiting_cap) {
+            waiting_cap = waiting_cap ? waiting_cap * 2 : 16;
+            waiting = realloc(waiting, waiting_cap * sizeof *waiting);
+        }
+        waiting[waiting_count++] = c;
     }
-}
+    size_t left = 0;
+    for (size_t i = 0; i < waiting_count; i++) {
+        if (attach(waiting[i]))
+            attached = 1;
+        else
+            waiting[left++] = waiting[i];
+    }
+    waiting_count = left;
+    if (attached)
+        objex_flush_caches();
 
-// The class whose methods answer for a receiver. Only class objects can
-// receive messages so far.
-static Class class_of(id receiver)
-{
-    for (int i = 0; i < nclasses; i++)
-        if (classes[i] == receiver)
-            return classes[i]->isa;
-    fault("message to an instance:", "not implemented", "");
-    return 0;
-}
+    // Protocols: the compiler stores 4 where an object has its class.
+    for (struct objc_protocol *p = init->proto_begin; p < init->proto_end; p++) {
+        if (!p->name)
+            continue;
+        if (protocol_count == protocol_cap) {
+            protocol_cap = protocol_cap ? protocol_cap * 2 : 16;
+            protocols = realloc(protocols, protocol_cap * sizeof *protocols);
+        }
+        protocols[protocol_count++] = p;
+    }
+    Class protocol_class = objex_class_named("Protocol");
+    if (protocol_class)
+        for (size_t i = 0; i < protocol_count; i++)
+            protocols[i]->isa = protocol_class;
 
-// Called by objc_msgSend with a non-nil receiver: the method to jump to.
-IMP objex_lookup(id receiver, SEL op)
-{
-    Class start = class_of(receiver);
-    for (Class cls = start; cls; cls = cls->super_class)
-        for (struct objc_method_list *l = cls->methods; l; l = l->next)
-            for (int i = 0; i < l->count; i++)
-                if (!strcmp(l->methods[i].sel->name, op->name))
-                    return l->methods[i].imp;
-    fault("no method", start->name, op->name);
-    return 0;
+    // Layouts, for every class whose superclasses are all loaded, so that
+    // the ivar offsets are final before any code reads them.
+    for (Class *p = init->cls_begin; p < init->cls_end; p++) {
+        if (!*p)
+            continue;
+        Class c = *p;
+        while (c && c->extra_data)
+            c = c->super_class;
+        if (!c)
+            objex_realize(*p);
+    }
+
+    for (Class *p = init->cls_begin; p < init->cls_end; p++)
+        if (*p)
+            objex_call_load(*p);
 }

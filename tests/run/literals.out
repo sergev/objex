@@ -1,0 +1,21 @@
+numbers 42 1.5 1 99 123456789012345
+equal 1 1 0, real 0 1
+hashes agree 1
+boxed 42
+strings 'hi' 2, 'a longer constant string' 24, 'αβγ' 6, 'made at run time'
+classes NSSmallString NSConstantString NSString
+joined 'hi there', equal 1 1, hash 1
+a string is a String 1, a Value 1, a number is not a String 0
+array 3 4, first 1, last 4, sum 10
+arrays equal 1 0
+empty 0 0
+many 40 sum 780
+dictionary 2 3 3: 1 3 22, missing 1
+  one = 1
+  two = 22
+  three = 3
+dictionaries equal 1 0
+keys by value: array number
+protocol Priced: 1 1 0
+through a protocol: item 30
+copy of a Value is itself 1

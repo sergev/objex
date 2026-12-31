@@ -1,0 +1,32 @@
+  guard released
+0: no exception
+0: finally
+  guard released
+1: Error 1
+1: finally
+  guard released
+2: Special 2
+2: finally
+  guard released
+3: other, a string: 1
+3: finally
+  guard released
+4: Error 4
+4: finally
+live 0
+  guard released
+rethrow: caught 2
+main: Special 2 again
+  guard released
+finally_only: finally
+  guard released
+main: caught all
+  guard released
+replaced: 11
+  guard released
+  guard released
+nested: 2 inside 1
+nested: outer still 1
+  guard released
+through a pool
+live 0

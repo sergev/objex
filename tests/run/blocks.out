@@ -1,0 +1,12 @@
+constant 42
+stack 11
+copied 6 8
+byref 112
+counter 3
+captured 42, live 1
+released: live 0
+before: live 1
+replaced: value 9, live 1
+end: live 0
+weak capture alive 1
+weak capture alive 0

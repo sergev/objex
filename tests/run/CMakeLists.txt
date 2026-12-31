@@ -41,39 +41,79 @@ else()
 endif()
 set(OBJEX_RUN "${run_default}" CACHE STRING "Command that runs a static aarch64 Linux program")
 
-# The runtime, compiled for the target.
+# The runtime, compiled for the target. Exceptions pass through its
+# frames, so it has unwind tables.
 set(RUNTIME_DIR ${CMAKE_SOURCE_DIR}/runtime)
-set(runtime_sources load.c msgsend_aarch64.S)
+set(runtime_sources util.c heap.c class.c load.c arc.c weak.c property.c block.c
+    exception.c misc.c api.c msgsend_aarch64.S)
 set(runtime_objects)
 foreach(src ${runtime_sources})
     set(obj ${RUN_DIR}/runtime_${src}.o)
     add_custom_command(OUTPUT ${obj}
-        COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -Wall -Werror -c
-                ${RUNTIME_DIR}/${src} -o ${obj}
-        DEPENDS ${RUNTIME_DIR}/${src} ${RUNTIME_DIR}/abi.h)
+        COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -funwind-tables -Wall -Werror
+                -Wno-unused-parameter -c ${RUNTIME_DIR}/${src} -o ${obj}
+        DEPENDS ${RUNTIME_DIR}/${src} ${RUNTIME_DIR}/abi.h ${RUNTIME_DIR}/runtime.h)
     list(APPEND runtime_objects ${obj})
 endforeach()
 
-set(run_tests dispatch)
+# The stock Objective-C compiler, for the library and the tests alike.
+set(objc ${OBJC_CLANG} -x objective-c -target aarch64-unknown-linux-gnu
+    -fobjc-runtime=gnustep-2.0 -fobjc-exceptions -fblocks -nostdinc
+    -I${CMAKE_SOURCE_DIR}/lib -Wall -Werror)
+
+# The library. It counts references itself: no ARC.
+set(LIB_DIR ${CMAKE_SOURCE_DIR}/lib)
+set(lib_sources Object.m Number.m String.m Array.m Dictionary.m)
+foreach(src ${lib_sources})
+    set(obj ${RUN_DIR}/lib_${src}.o)
+    add_custom_command(OUTPUT ${obj}
+        COMMAND ${objc} -O2 -g -c ${LIB_DIR}/${src} -o ${obj}
+        DEPENDS ${LIB_DIR}/${src} ${LIB_DIR}/objex.h ${LIB_DIR}/private.h)
+    list(APPEND runtime_objects ${obj})
+endforeach()
+
+# run_test(NAME [SOURCE file] [FLAGS flag...] [FAILS]): compiles the source
+# (NAME.m by default) with ARC and the flags, and expects NAME.out. With
+# FAILS the program must end with a failure.
 set(programs)
-foreach(name ${run_tests})
+function(run_test name)
+    cmake_parse_arguments(T "FAILS" "SOURCE" "FLAGS" ${ARGN})
+    if(NOT T_SOURCE)
+        set(T_SOURCE ${name}.m)
+    endif()
     set(obj ${RUN_DIR}/${name}.o)
     set(exe ${RUN_DIR}/${name})
-    # The same compiler and ABI as the cases of the boundary.
     add_custom_command(OUTPUT ${obj}
-        COMMAND ${OBJC_CLANG} -x objective-c -target aarch64-unknown-linux-gnu
-                -fobjc-runtime=gnustep-2.0 -fobjc-exceptions -fblocks -nostdinc
-                -I${CMAKE_CURRENT_SOURCE_DIR} -Wall -Werror
-                -c ${CMAKE_CURRENT_SOURCE_DIR}/${name}.m -o ${obj}
-        DEPENDS ${name}.m)
+        COMMAND ${objc} -fobjc-arc ${T_FLAGS}
+                -c ${CMAKE_CURRENT_SOURCE_DIR}/${T_SOURCE} -o ${obj}
+        DEPENDS ${T_SOURCE} test.h ${LIB_DIR}/objex.h)
     add_custom_command(OUTPUT ${exe}
-        COMMAND ${ZIG} cc -target ${RUN_TARGET} -static ${obj} ${runtime_objects} -o ${exe}
+        COMMAND ${ZIG} cc -target ${RUN_TARGET} -static ${obj} ${runtime_objects}
+                -lunwind -o ${exe}
         DEPENDS ${obj} ${runtime_objects})
-    list(APPEND programs ${exe})
+    set(programs ${programs} ${exe} PARENT_SCOPE)
+    set(fails)
+    if(T_FAILS)
+        set(fails -f)
+    endif()
     add_test(NAME Run.${name}
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/check.sh ${CMAKE_CURRENT_SOURCE_DIR}/${name}.out
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/check.sh ${fails}
+                ${CMAKE_CURRENT_SOURCE_DIR}/${name}.out
                 ${OBJEX_RUN} ${exe})
     set_tests_properties(Run.${name} PROPERTIES TIMEOUT 60)
-endforeach()
+endfunction()
+
+run_test(dispatch)
+run_test(objects)
+run_test(lifetime)
+run_test(lifetime_O2 SOURCE lifetime.m FLAGS -O2)
+run_test(blocks)
+run_test(blocks_O2 SOURCE blocks.m FLAGS -O2)
+run_test(exceptions FLAGS -fobjc-arc-exceptions)
+run_test(literals)
+run_test(fault_no_method SOURCE faults.m FLAGS -DCASE=1 FAILS)
+run_test(fault_uncaught SOURCE faults.m FLAGS -DCASE=2 FAILS)
+run_test(fault_dead SOURCE faults.m FLAGS -DCASE=3 FAILS)
+run_test(fault_copy SOURCE faults.m FLAGS -DCASE=4 -Wno-unused-value FAILS)
 
 add_custom_target(run_programs ALL DEPENDS ${programs} ${run_depends})
