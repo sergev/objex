@@ -134,4 +134,18 @@ run_test(fault_dead SOURCE faults.m FLAGS -DCASE=3 FAILS)
 run_test(fault_copy SOURCE faults.m FLAGS -DCASE=4 -Wno-unused-value FAILS)
 run_test(fault_world SOURCE faults.m FLAGS -DCASE=5 FAILS)
 
+# Benchmarks: built with the tests, run with `make bench`. Their output is
+# times, so they are not tests.
+set(bench_exe ${RUN_DIR}/bench_send)
+add_custom_command(OUTPUT ${RUN_DIR}/bench_send.o
+    COMMAND ${objc} -fobjc-arc -O2 -Wno-unused-value
+            -c ${CMAKE_SOURCE_DIR}/tests/bench/send.m -o ${RUN_DIR}/bench_send.o
+    DEPENDS ${CMAKE_SOURCE_DIR}/tests/bench/send.m ${LIB_DIR}/objex.h)
+add_custom_command(OUTPUT ${bench_exe}
+    COMMAND ${ZIG} cc -target ${RUN_TARGET} -static ${RUN_DIR}/bench_send.o ${runtime_objects}
+            -lunwind -o ${bench_exe}
+    DEPENDS ${RUN_DIR}/bench_send.o ${runtime_objects})
+add_custom_target(bench COMMAND ${OBJEX_RUN} ${bench_exe} DEPENDS ${bench_exe} ${run_depends}
+    USES_TERMINAL)
+
 add_custom_target(run_programs ALL DEPENDS ${programs} ${run_depends})

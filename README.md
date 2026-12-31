@@ -109,7 +109,8 @@ programs with the new meaning:
 
 Not supported: Objective-C++, threads, and targets other than aarch64
 Linux. [docs/Semantics.md](docs/Semantics.md) lists the limits and what
-is open in the design.
+is open in the design. [docs/Cost.md](docs/Cost.md) has what a message
+costs; `make bench` measures it.
 
 `make test` runs two kinds of tests:
 

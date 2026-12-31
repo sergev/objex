@@ -530,11 +530,11 @@ How the runtime does this:
 
 ## 14. Open
 
-- **Cost.** Every send inside a question records a dependency, and a
-  remembered question pays a lookup. The runtime now remembers every
-  question it can (§6), which makes the fault of §7 certain but is more
-  than pays off. A rule that leaves out the cheap ones is to be found by
-  measuring.
+- **Cost.** [Cost.md](Cost.md) has the measurements. A send costs about
+  8 ns before any meaning is added, a known answer about 100 ns, a change
+  that is a moment of its own about 55 ns. The runtime remembers every
+  question it can (§6), which makes the fault of §7 certain but does not
+  pay for small questions.
 - **Memory.** A remembered answer lives as long as its receiver, and an
   answer that is an object keeps that object alive.
 - **Grain.** A change makes the whole receiver dirty, so questions about

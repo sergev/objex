@@ -168,6 +168,38 @@ void objex_undo_to(size_t mark)
     free(gone);
 }
 
+// A change that began at the mark `here` has returned. A record it made
+// for an object that the change around it had already recorded is of no
+// more use: undoing that change goes back further. Such records are
+// dropped, so that the log grows with the objects changed, not with the
+// changes made.
+void objex_log_settle(size_t here)
+{
+    size_t kept = here;
+    for (size_t i = here; i < objex_dirty_count; i++) {
+        struct dirty d = objex_dirty[i];
+        struct side *st = state_of(d.obj);
+        if (d.prev > objex_log_mark && st->logged == i + 1) {
+            st->logged = d.prev;
+            if (d.before)
+                objex_discard(d.obj, d.before);
+            objc_release(d.obj);
+            continue;
+        }
+        // The record moves down: whoever points at it must follow.
+        if (st->logged == i + 1)
+            st->logged = kept + 1;
+        else
+            for (size_t j = i + 1; j < objex_dirty_count; j++)
+                if (objex_dirty[j].prev == i + 1) {
+                    objex_dirty[j].prev = kept + 1;
+                    break;
+                }
+        objex_dirty[kept++] = d;
+    }
+    objex_dirty_count = kept;
+}
+
 // Gives every dirty object a new revision.
 static void commit(void)
 {

@@ -67,6 +67,8 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
     if (thrown) {
         objex_undo_to(here);
         objex_drop_deferred(put_off);
+    } else if (!outermost) {
+        objex_log_settle(here);
     }
     if (outermost) {
         objex_moment_end(0);

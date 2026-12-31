@@ -121,6 +121,7 @@ extern int objex_moment_flying[MAX_MOMENTS];
 
 void objex_make_dirty(id obj, struct side *st);
 void objex_undo_to(size_t mark);
+void objex_log_settle(size_t here);
 void objex_moment_begin(void);
 void objex_moment_end(int failed);
 void objex_moment_poll(void *sp);
