@@ -80,6 +80,16 @@ add_custom_command(OUTPUT ${RUN_DIR}/runtime_frame.m.o
     DEPENDS ${RUNTIME_DIR}/frame.m)
 list(APPEND runtime_objects ${RUN_DIR}/runtime_frame.m.o)
 
+# The runtime and the library as one archive, which a program links whole:
+# classes are found by name too, so nothing of it may be left out.
+set(OBJEX_LIB ${CMAKE_BINARY_DIR}/libobjex.a)
+add_custom_command(OUTPUT ${OBJEX_LIB}
+    COMMAND ${CMAKE_COMMAND} -E rm -f ${OBJEX_LIB}
+    COMMAND ${ZIG} ar rcs ${OBJEX_LIB} ${runtime_objects}
+    DEPENDS ${runtime_objects})
+set(link ${ZIG} cc -target ${RUN_TARGET} -static)
+set(link_objex -Wl,--whole-archive ${OBJEX_LIB} -Wl,--no-whole-archive -lunwind)
+
 # run_test(NAME [SOURCE file] [FLAGS flag...] [FAILS]): compiles the source
 # (NAME.m by default) with ARC and the flags, and expects NAME.out. With
 # FAILS the program must end with a failure.
@@ -96,9 +106,8 @@ function(run_test name)
                 -c ${CMAKE_CURRENT_SOURCE_DIR}/${T_SOURCE} -o ${obj}
         DEPENDS ${T_SOURCE} test.h ${LIB_DIR}/objex.h)
     add_custom_command(OUTPUT ${exe}
-        COMMAND ${ZIG} cc -target ${RUN_TARGET} -static ${obj} ${runtime_objects}
-                -lunwind -o ${exe}
-        DEPENDS ${obj} ${runtime_objects})
+        COMMAND ${link} ${obj} ${link_objex} -o ${exe}
+        DEPENDS ${obj} ${OBJEX_LIB})
     set(programs ${programs} ${exe} PARENT_SCOPE)
     set(fails)
     if(T_FAILS)
@@ -142,9 +151,8 @@ add_custom_command(OUTPUT ${RUN_DIR}/bench_send.o
             -c ${CMAKE_SOURCE_DIR}/tests/bench/send.m -o ${RUN_DIR}/bench_send.o
     DEPENDS ${CMAKE_SOURCE_DIR}/tests/bench/send.m ${LIB_DIR}/objex.h)
 add_custom_command(OUTPUT ${bench_exe}
-    COMMAND ${ZIG} cc -target ${RUN_TARGET} -static ${RUN_DIR}/bench_send.o ${runtime_objects}
-            -lunwind -o ${bench_exe}
-    DEPENDS ${RUN_DIR}/bench_send.o ${runtime_objects})
+    COMMAND ${link} ${RUN_DIR}/bench_send.o ${link_objex} -o ${bench_exe}
+    DEPENDS ${RUN_DIR}/bench_send.o ${OBJEX_LIB})
 add_custom_target(bench COMMAND ${OBJEX_RUN} ${bench_exe} DEPENDS ${bench_exe} ${run_depends}
     USES_TERMINAL)
 
