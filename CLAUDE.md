@@ -39,25 +39,46 @@ Run a built program by hand, or regenerate a run test's expected output
 (review the output first, then redirect it to `tests/run/NAME.out`):
 
 ```
+build/host/objex-host build/tests/run/NAME          # on an arm64 Mac
 tests/run/vm/run.sh build/tests/run/vmlinuz-virt build/tests/run/init \
-    tests/run/vm/mkcpio.py build/tests/run/NAME
+    tests/run/vm/mkcpio.py build/tests/run/NAME     # with OBJEX_RUN_VM=ON
 ```
 
-Each run test boots a VM. After touching the runtime or the VM scripts,
-repeat them in parallel several times (`ctest --test-dir build -R Run
--j12`): a timing fault in the harness once showed only under load.
+Debug one with Apple's lldb (`/usr/bin/lldb`; Homebrew's lldb 18 crashes
+reading the host):
+
+```
+lldb -o 'command script import host/objex_lldb.py' -- build/host/objex-host build/tests/run/NAME
+```
+
+On a Mac the run tests use `objex-host`; the VM path is tested by a second
+build directory: `cmake -S . -B build-vm -DOBJEX_RUN_VM=ON`, then build and
+ctest there. After touching the runtime, `host/` or the VM scripts, repeat
+the run tests in parallel several times (`ctest --test-dir build -R Run
+-j12`), in both builds: a timing fault in the harness once showed only
+under load.
 
 ## Toolchain facts that are easy to get wrong
 
-- The GNUstep 2.0 ABI is ELF-only: clang refuses it for Mach-O. So every
-  program is a static `aarch64-linux` binary, even on macOS.
+- The GNUstep 2.0 ABI is ELF-only: clang refuses it for Mach-O (every
+  version; `gnustep-1.9` crashes on COMDATs). So every program is a static
+  aarch64 ELF binary, even on macOS.
 - Objective-C sources (tests, `lib/`, `runtime/frame.m`) are compiled by the
   stock `clang` with `-nostdinc`. The runtime's C and assembly are compiled
   by `zig cc -target aarch64-linux-musl`, which also links (musl, lld,
   libunwind).
-- Programs run in a qemu VM (`tests/run/vm/`): the binary is packed into an
-  initramfs with a tiny `init`, booted, and its console output captured.
-  About 0.25 s per run. The kernel is downloaded at configure time.
+- On an arm64 Mac a program runs inside a macOS process (`host/`): it is
+  linked with `host/guest.c` instead of musl, at the fixed address
+  0x200000000000, and `objex-host` copies it there and calls its entry.
+  A few ms per run. With `-DOBJEX_RUN_VM=ON`, or on other non-aarch64-Linux
+  hosts, it is a musl program run in a qemu VM (`tests/run/vm/`): packed
+  into an initramfs with a tiny `init`, booted, and its console output
+  captured. About 0.25 s per run; the kernel is downloaded at configure
+  time.
+- Darwin reserves x18 and may clear it, so nothing in a program may use
+  it: clang gets `-ffixed-x18`, zig `-mcpu=baseline+reserve_x18` (zig
+  overrides `-ffixed-x18` with its own CPU features). Both builds use the
+  flags, so the objects are the same.
 - `build/libobjex.a` is the runtime plus library. It must be linked with
   `--whole-archive`: the runtime finds classes such as `Fault`, `Moment`,
   `NSSmallString` by name.
@@ -130,6 +151,18 @@ valid across worlds.
 **Values** (`value.c`): one object per content, frozen when the outermost
 `init` returns.
 
+**The macOS host** (`host/`): `loader.c` is the native program
+`objex-host`. It checks the mark `guest.c` leaves in `.objex_guest`
+(magic and table version), maps the ELF's segments at their link
+addresses, gives
+each FDE of `.eh_frame` (found through `.eh_frame_hdr`) to the system
+unwinder with `__register_frame`, and calls `objex_guest_start` with the
+table of `table.h`. `guest.c` is the program's C library: forwarders
+through that table, plus translation where Linux and Darwin differ (mmap
+flags, clock ids, and variadic calls). It runs `.init_array`, which is
+how `__objc_load` is reached. The personality stays in the guest; the
+unwinder is the host's.
+
 `kept.h` declares what `method.c`, `answer.c`, `moment.c`, `world.c` and
 `dispatch.c` share; `runtime.h` the rest.
 
@@ -149,6 +182,13 @@ valid across worlds.
   question and may be answered from memory.
 - Symbols shared between runtime files carry the `objex_` prefix: programs
   link statically with the runtime, so plain names would clash.
+- A Linux `va_list` cannot be passed to Darwin: there it is a pointer to
+  8-byte slots. `guest.c` walks the format string and copies each
+  argument into slots. A new variadic C function the runtime or a test
+  uses needs the same treatment there; `%L` (long double) is refused.
+- A new C library function the runtime or a test calls needs a forwarder
+  in `guest.c` and an entry in `table.h` (bump `OBJEX_HOST_VERSION`), or
+  the host link fails with an undefined symbol.
 
 ## Conventions
 

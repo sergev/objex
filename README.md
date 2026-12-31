@@ -136,7 +136,8 @@ What a program should know:
 - Programs are compiled with ARC.
 
 Not supported: Objective-C++, threads, and targets other than aarch64
-Linux. `objc_msgSend` exists for aarch64 only. The limits of the language
+ELF (run on Linux, or on a Mac through `objex-host`). `objc_msgSend`
+exists for aarch64 only. The limits of the language
 itself, and what is open in its design, are in §14 of the semantics.
 
 ## What a message costs
@@ -162,6 +163,7 @@ Measured by `make bench`; [docs/Cost.md](docs/Cost.md) has the tables.
 | [runtime/](runtime/) | the runtime, in C, with `objc_msgSend` in assembly |
 | [lib/](lib/) | the library: `Object`, `World`, `Keeper`, `Fault`, and the literals' classes `Number`, `String`, `Array`, `Dictionary`; [lib/objex.h](lib/objex.h) is the one header a program includes |
 | [tests/cases/](tests/cases/), [tests/golden/](tests/golden/) | sources that are compiled only, and their expected IR and assembly: the facts of `ObjC_Runtime.md` |
+| [host/](host/) | `objex-host`, which runs a program inside a macOS process, and the program's C library for it |
 | [tests/run/](tests/run/) | programs that are linked with the runtime and run, with their expected output |
 | [tests/bench/](tests/bench/) | the benchmark |
 
@@ -175,25 +177,62 @@ make golden   # rewrites tests/golden after a compiler change
 ```
 
 The compile-only tests need `clang`. The run tests and the benchmark
-also need `zig`, for the C library (musl) and the linker. The GNUstep 2.0
-ABI exists for ELF only, so the programs are static aarch64 Linux
-programs whatever the host is. On a host that is not aarch64 Linux they
-run in a virtual machine: this needs `qemu-system-aarch64`, and the build
-downloads a Linux kernel for it (Alpine's, checked by its hash). A run
-takes about a quarter of a second. Without these tools the run tests are
-skipped.
+also need `zig`, for the linker and, for a Linux program, the C library
+(musl). The GNUstep 2.0 ABI exists for ELF only, so the programs are
+static aarch64 ELF programs whatever the host is. How they run depends on
+the host:
+
+- **aarch64 Linux**: directly.
+- **arm64 Mac**: inside a macOS process. `build/host/objex-host` copies
+  the program to the address it was linked for and starts it. The program
+  is linked with [host/guest.c](host/guest.c) instead of musl, and that
+  passes its calls of the C library and the unwinder on to macOS. A run
+  takes a few milliseconds. `cmake -DOBJEX_RUN_VM=ON` runs Linux programs
+  in the virtual machine below instead.
+- **Anything else**: in a virtual machine. This needs `qemu-system-aarch64`,
+  and the build downloads a Linux kernel for it (Alpine's, checked by its
+  hash). A run takes about a quarter of a second.
+
+Without these tools the run tests are skipped.
 
 A program of your own is built the same way, after `make all`:
 
 ```
 clang -x objective-c -target aarch64-unknown-linux-gnu \
     -fobjc-runtime=gnustep-2.0 -fobjc-exceptions -fblocks -fobjc-arc \
-    -nostdinc -Ilib -c prog.m -o prog.o
+    -ffixed-x18 -nostdinc -Ilib -c prog.m -o prog.o
+```
+
+On an arm64 Mac, link it for `objex-host` and run it:
+
+```
+zig cc -target aarch64-linux-musl -static -nostdlib \
+    -Wl,--image-base=0x200000000000 -Wl,-e,objex_guest_start -Wl,--eh-frame-hdr \
+    prog.o -Wl,--whole-archive build/libobjex.a -Wl,--no-whole-archive \
+    build/tests/run/guest.o -o prog
+build/host/objex-host prog
+```
+
+To debug it, give lldb the program's symbols when `objex-host` has loaded
+it (Apple's `/usr/bin/lldb`):
+
+```
+lldb -o 'command script import host/objex_lldb.py' -- build/host/objex-host prog
+```
+
+Elsewhere, link it with musl and run it in the virtual machine (or
+directly, on aarch64 Linux):
+
+```
 zig cc -target aarch64-linux-musl -static prog.o \
     -Wl,--whole-archive build/libobjex.a -Wl,--no-whole-archive -lunwind -o prog
 tests/run/vm/run.sh build/tests/run/vmlinuz-virt build/tests/run/init \
     tests/run/vm/mkcpio.py prog
 ```
+
+Code of an objex program may not use the register x18, which Darwin
+reserves. So every part of it is compiled with `-ffixed-x18` (by zig:
+`-mcpu=baseline+reserve_x18`), on Linux too.
 
 `build/libobjex.a` is the runtime and the library. It is linked whole,
 because the runtime finds some classes by name. The program includes

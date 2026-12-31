@@ -1,10 +1,18 @@
 # Run tests: each NAME.m is compiled by the stock clang, linked with the
-# runtime into a static aarch64 Linux program, run, and its output compared
+# runtime into a static aarch64 ELF program, run, and its output compared
 # with NAME.out.
 #
-# The GNUstep 2.0 ABI exists for ELF only, so the programs are Linux
-# programs whatever the host is. zig supplies the C library (musl) and the
-# linker; OBJEX_RUN is the command that runs such a program.
+# The GNUstep 2.0 ABI exists for ELF only, so the programs are ELF programs
+# whatever the host is. zig supplies the linker, and for a Linux program
+# the C library (musl). How a program runs depends on the host:
+#
+# - an aarch64 Linux host runs it directly;
+# - an arm64 Mac links it with host/guest.c instead of musl and runs it
+#   inside a macOS process, through objex-host (host/loader.c); with
+#   OBJEX_RUN_VM it runs a Linux program in a qemu VM instead;
+# - any other host runs a Linux program in a qemu VM.
+#
+# OBJEX_RUN, when set, is the command that runs a program instead.
 
 find_program(ZIG NAMES zig)
 if(NOT ZIG)
@@ -15,10 +23,22 @@ endif()
 set(RUN_TARGET aarch64-linux-musl)
 set(RUN_DIR ${CMAKE_CURRENT_BINARY_DIR})
 
-# How to run a static aarch64 Linux program. Empty: run it directly (an
-# aarch64 Linux host). Default elsewhere: a qemu virtual machine.
+option(OBJEX_RUN_VM "On an arm64 Mac: run the programs in a qemu VM, not in objex-host" OFF)
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "aarch64")
+    set(run_mode direct)
+elseif(TARGET objex-host AND NOT OBJEX_RUN_VM)
+    set(run_mode host)
+else()
+    set(run_mode vm)
+endif()
+
+set(run_depends)
+set(link_depends)
+if(run_mode STREQUAL "direct")
     set(run_default "")
+elseif(run_mode STREQUAL "host")
+    set(run_default $<TARGET_FILE:objex-host>)
+    set(run_depends objex-host)
 else()
     find_program(QEMU NAMES qemu-system-aarch64)
     if(NOT QEMU)
@@ -39,7 +59,25 @@ else()
         ${CMAKE_CURRENT_SOURCE_DIR}/vm/mkcpio.py)
     set(run_depends ${RUN_DIR}/init)
 endif()
-set(OBJEX_RUN "${run_default}" CACHE STRING "Command that runs a static aarch64 Linux program")
+set(OBJEX_RUN "" CACHE STRING "Command that runs a program (empty: the default for the host)")
+# A build directory from before objex-host holds the VM's command here.
+if(OBJEX_RUN MATCHES "/vm/run.sh" AND NOT run_mode STREQUAL "vm")
+    message(STATUS "OBJEX_RUN named the VM, which this build does not use: cleared")
+    set(OBJEX_RUN "" CACHE STRING "Command that runs a program (empty: the default for the host)" FORCE)
+endif()
+if(OBJEX_RUN)
+    set(run_command ${OBJEX_RUN})
+else()
+    set(run_command ${run_default})
+endif()
+message(STATUS "Run tests: ${run_mode}")
+
+# Darwin reserves x18 (the platform register), and its kernel may clear
+# it, so no code of a program may use it. The flag is the same for a
+# Linux program, so that both kinds are built from the same objects. zig
+# overrides -ffixed-x18 with its own CPU features, so it is told this way.
+set(zig_x18 -mcpu=baseline+reserve_x18)
+set(clang_x18 -ffixed-x18)
 
 # The runtime, compiled for the target. Exceptions pass through its
 # frames, so it has unwind tables.
@@ -51,8 +89,8 @@ set(runtime_objects)
 foreach(src ${runtime_sources})
     set(obj ${RUN_DIR}/runtime_${src}.o)
     add_custom_command(OUTPUT ${obj}
-        COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -funwind-tables -Wall -Werror
-                -Wno-unused-parameter -c ${RUNTIME_DIR}/${src} -o ${obj}
+        COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -funwind-tables ${zig_x18} -Wall
+                -Werror -Wno-unused-parameter -c ${RUNTIME_DIR}/${src} -o ${obj}
         DEPENDS ${RUNTIME_DIR}/${src} ${RUNTIME_DIR}/abi.h ${RUNTIME_DIR}/runtime.h
                 ${RUNTIME_DIR}/kept.h)
     list(APPEND runtime_objects ${obj})
@@ -61,7 +99,7 @@ endforeach()
 # The stock Objective-C compiler, for the library and the tests alike.
 set(objc ${OBJC_CLANG} -x objective-c -target aarch64-unknown-linux-gnu
     -fobjc-runtime=gnustep-2.0 -fobjc-exceptions -fblocks -nostdinc
-    -I${CMAKE_SOURCE_DIR}/lib -Wall -Werror)
+    ${clang_x18} -I${CMAKE_SOURCE_DIR}/lib -Wall -Werror)
 
 # The library. It counts references itself: no ARC.
 set(LIB_DIR ${CMAKE_SOURCE_DIR}/lib)
@@ -87,8 +125,23 @@ add_custom_command(OUTPUT ${OBJEX_LIB}
     COMMAND ${CMAKE_COMMAND} -E rm -f ${OBJEX_LIB}
     COMMAND ${ZIG} ar rcs ${OBJEX_LIB} ${runtime_objects}
     DEPENDS ${runtime_objects})
-set(link ${ZIG} cc -target ${RUN_TARGET} -static)
-set(link_objex -Wl,--whole-archive ${OBJEX_LIB} -Wl,--no-whole-archive -lunwind)
+if(run_mode STREQUAL "host")
+    # A program for objex-host: guest.c is its C library, the host's
+    # unwinder unwinds it, and it is linked at a fixed address, so that
+    # loading it needs no relocation.
+    set(guest ${RUN_DIR}/guest.o)
+    add_custom_command(OUTPUT ${guest}
+        COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -funwind-tables ${zig_x18}
+                -fno-builtin -Wall -Werror -c ${CMAKE_SOURCE_DIR}/host/guest.c -o ${guest}
+        DEPENDS ${CMAKE_SOURCE_DIR}/host/guest.c ${CMAKE_SOURCE_DIR}/host/table.h)
+    set(link ${ZIG} cc -target ${RUN_TARGET} -static -nostdlib
+        -Wl,--image-base=0x200000000000 -Wl,-e,objex_guest_start -Wl,--eh-frame-hdr)
+    set(link_objex -Wl,--whole-archive ${OBJEX_LIB} -Wl,--no-whole-archive ${guest})
+    set(link_depends ${guest})
+else()
+    set(link ${ZIG} cc -target ${RUN_TARGET} -static)
+    set(link_objex -Wl,--whole-archive ${OBJEX_LIB} -Wl,--no-whole-archive -lunwind)
+endif()
 
 # run_test(NAME [SOURCE file] [FLAGS flag...] [FAILS]): compiles the source
 # (NAME.m by default) with ARC and the flags, and expects NAME.out. With
@@ -107,7 +160,7 @@ function(run_test name)
         DEPENDS ${T_SOURCE} test.h ${LIB_DIR}/objex.h)
     add_custom_command(OUTPUT ${exe}
         COMMAND ${link} ${obj} ${link_objex} -o ${exe}
-        DEPENDS ${obj} ${OBJEX_LIB})
+        DEPENDS ${obj} ${OBJEX_LIB} ${link_depends})
     set(programs ${programs} ${exe} PARENT_SCOPE)
     set(fails)
     if(T_FAILS)
@@ -116,7 +169,7 @@ function(run_test name)
     add_test(NAME Run.${name}
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/check.sh ${fails}
                 ${CMAKE_CURRENT_SOURCE_DIR}/${name}.out
-                ${OBJEX_RUN} ${exe})
+                ${run_command} ${exe})
     set_tests_properties(Run.${name} PROPERTIES TIMEOUT 60)
 endfunction()
 
@@ -152,8 +205,8 @@ add_custom_command(OUTPUT ${RUN_DIR}/bench_send.o
     DEPENDS ${CMAKE_SOURCE_DIR}/tests/bench/send.m ${LIB_DIR}/objex.h)
 add_custom_command(OUTPUT ${bench_exe}
     COMMAND ${link} ${RUN_DIR}/bench_send.o ${link_objex} -o ${bench_exe}
-    DEPENDS ${RUN_DIR}/bench_send.o ${OBJEX_LIB})
-add_custom_target(bench COMMAND ${OBJEX_RUN} ${bench_exe} DEPENDS ${bench_exe} ${run_depends}
+    DEPENDS ${RUN_DIR}/bench_send.o ${OBJEX_LIB} ${link_depends})
+add_custom_target(bench COMMAND ${run_command} ${bench_exe} DEPENDS ${bench_exe} ${run_depends}
     USES_TERMINAL)
 
 add_custom_target(run_programs ALL DEPENDS ${programs} ${run_depends})

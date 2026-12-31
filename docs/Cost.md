@@ -6,7 +6,8 @@
 Each number is the time of one send in nanoseconds, the mean over a loop
 of 50 thousand to 20 million rounds. These were taken on an Apple M2 Max,
 in the qemu virtual machine the tests use, with hardware virtualization.
-Two runs differ by a few percent.
+Two runs differ by a few percent. The last section gives the numbers
+that differ when the program runs natively on the Mac, in `objex-host`.
 
 The terms are those of [Semantics.md](Semantics.md).
 
@@ -136,3 +137,32 @@ moment, each change that was called from a frame of the runtime left a
 record in the moment's log, so a long moment used memory without bound. A
 change that returns now drops the records that the change around it
 already covers.
+
+## Natively, in objex-host
+
+On an arm64 Mac, `make bench` runs the program inside a macOS process
+(`host/`): the same objects, but the C library is macOS's instead of
+musl's. The sends that do not call the C library cost the same. These
+rows differ:
+
+| Send | VM | native |
+|:--|--:|--:|
+| a question to a constant string: `s.length` | 17 | 6 |
+| a remembered question whose answer is known: `c.twice` | 27 | 20 |
+| the same with two arguments | 42 | 25 |
+| a question never asked before | 499 | 149 |
+| a setter, a moment of its own | 55 | 102 |
+| a method, a moment of its own | 59 | 104 |
+| a method, inside a moment | 40 | 52 |
+| `c.value = i; c.twice` | 140 | 189 |
+| `d.value = i; c.chain`: two questions asked again | 619 | 339 |
+| `ring[5].value = i; sum10` | 955 | 638 |
+| `c.value = i`, with a keeper that asks `c.twice` | 172 | 237 |
+
+Making an entry and asking again are faster natively. A change is
+slower. A moment allocates and frees memory as it opens and ends, and a
+profile of a loop of changes (`sample`) puts most of its time in macOS's
+`free`, which reads the clock (`mach_absolute_time`) each time. A malloc
+and a free cost about 20 ns there, in a zone of their own as in the
+default one. So the rule of thumb under objex-host is about 100 ns for a
+change that is a moment of its own.
