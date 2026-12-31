@@ -31,6 +31,8 @@ enum {
     SIDE_DIRTY = 4, // changed in the open moment: has no revision
     SIDE_ASKED = 8, // some remembered answer is about the object
     SIDE_SEEN = 16, // some answer consulted the object
+    SIDE_FROZEN = 32, // a Value that is made: it cannot change
+    SIDE_INIT = 64,   // a Value whose init is running
 };
 
 struct chunk {
@@ -38,6 +40,7 @@ struct chunk {
     char *base;
     uint32_t stride, nrows, used;
     struct side *side;
+    struct chunk *next; // the chunk of the same class made before this one
 };
 
 extern uintptr_t objex_heap_base;
@@ -83,7 +86,9 @@ struct class_info {
     struct side state;    // of the class object, which can change too
     IMP destruct;         // the class's own .cxx_destruct
     void *free;           // free rows, linked through their first word
-    struct chunk *chunk;  // the chunk being filled
+    struct chunk *chunk;  // the chunk being filled; the others follow by next
+    uint8_t watched;      // some answer consulted the set of instances
+    uint64_t members;     // the stamp of the last instance made or ended
     struct cache_entry *cache;
     uint32_t cache_mask, cache_count;
 };
@@ -129,6 +134,14 @@ extern uint64_t objex_stamp; // the last stamp given: to a birth, a revision, an
 
 struct method_info *objex_describe(Class owner, struct objc_method *method);
 void objex_forget(id obj);
+void objex_members_changed(Class cls);
+void objex_consult_members(Class cls);
+
+// ---- Values (value.c) ----
+
+id objex_value_intern(id obj);
+void objex_value_register(id obj);
+void objex_value_gone(id obj);
 void objex_died(void);
 void objex_consult(id obj);
 
@@ -162,6 +175,7 @@ void objex_discard(id obj, struct saved *s);
 
 void *objc_autoreleasePoolPush(void);
 void objex_pool_cut(size_t depth);
+void objex_pool_drain(void);
 size_t objex_pool_depth(void);
 
 // ---- Exceptions (exception.c) ----

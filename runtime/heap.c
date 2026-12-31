@@ -35,6 +35,7 @@ static struct chunk *new_chunk(struct class_info *info)
     c->nrows = CHUNK_SIZE / info->stride;
     c->used = 0;
     c->side = calloc(c->nrows, sizeof *c->side);
+    c->next = info->chunk;
     objex_chunks[chunks_used++] = c;
     info->chunk = c;
     return c;
@@ -64,6 +65,7 @@ id objex_alloc(Class cls)
     s->rc = 1;
     s->flags = 0;
     s->rev = s->born = ++objex_stamp;
+    objex_members_changed(cls);
     return row;
 }
 
@@ -71,6 +73,7 @@ void objex_free_row(id obj)
 {
     struct class_info *info = info_of(chunk_of(obj)->cls);
     struct side *s = side_of(obj);
+    objex_members_changed(info->cls);
     s->rc = 0;
     s->flags = 0;
     s->rev = s->born = 0;

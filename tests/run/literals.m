@@ -23,6 +23,10 @@
 @implementation Money
 @end
 
+// The compiler warns of comparing literals with ==. Here it is sound:
+// equal Values are one object.
+static int same(id a, id b) { return a == b; }
+
 int main(void)
 {
     @autoreleasepool {
@@ -32,7 +36,7 @@ int main(void)
                big.longValue);
         printf("equal %d %d %d, real %d %d\n", [n isEqual:@42], [n isEqual:@42.0], [n isEqual:@43],
                n.isReal, d.isReal);
-        printf("hashes agree %d\n", n.hash == (@42.0).hash);
+        printf("one object for one number %d\n", same(n, @(40 + 2)));
         int x = 6;
         Number *boxed = @(x * 7);
         printf("boxed %d\n", boxed.intValue);
@@ -91,7 +95,7 @@ int main(void)
         printf("dictionaries equal %d %d\n", [dict isEqual:@{@"two": @2, @"one": @1}],
                [dict isEqual:more]);
         Dictionary *mixed = @{@1: @"number", @[@1, @2]: @"array"};
-        String *byArray = mixed[@[@1, @2]], *byNumber = mixed[@1.0];
+        String *byArray = mixed[@[@1, @2]], *byNumber = mixed[@1];
         printf("keys by value: %s %s\n", byArray.UTF8String, byNumber.UTF8String);
 
         // Protocols.

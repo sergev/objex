@@ -1,0 +1,27 @@
+money: same 1, other currency 0, zero 0 EUR, equal 1
+fault: a change to a Value: -[Money spoil]; still 500
+strings: packed 1, constant 1, made twice 1
+numbers 1 0, arrays 1 0, dictionaries 1
+worth 4 4, ran 1
+doubled 2000
+doubled 2000, came out the same 1
+spend 300
+  spent
+  note: spending 300 (the wallet has 700)
+spend 5000
+  refused: not enough (and its note is not sent)
+a note outside a moment is sent at once
+  note: direct 1 (the wallet has 700)
+two notes in one moment
+  (the moment is still open)
+  note: first 1 (the wallet has 700)
+  note: second 2 (the wallet has 700)
+  legs in the zoo: 4
+a bird
+with legs
+  legs in the zoo: 6
+animals 2, birds 1, zoos 1
+the dog leaves
+a moment that has nothing to do with animals
+another: the zoo is as it was
+  legs in the zoo: 2

@@ -9,15 +9,30 @@
     NSUInteger length;
 }
 
+// The string of the bytes of a followed by those of b. Up to 8 ASCII
+// characters are packed into the pointer, as the compiler packs literals
+// (docs/ObjC_Runtime.md §5.7), so that equal strings are one object.
 static NSString *make(const char *a, size_t na, const char *b, size_t nb)
 {
+    if (na + nb <= 8) {
+        NSUInteger packed = 4 | (na + nb) << 3;
+        size_t i = 0;
+        for (; i < na + nb; i++) {
+            unsigned char c = i < na ? a[i] : b[i - na];
+            if (c == 0 || c > 127)
+                break;
+            packed |= (NSUInteger)c << (57 - 7 * i);
+        }
+        if (i == na + nb)
+            return (NSString *)packed;
+    }
     NSString *s = objex_alloc([NSString class]);
     s->bytes = malloc(na + nb + 1);
     memcpy(s->bytes, a, na);
     memcpy(s->bytes + na, b, nb);
     s->bytes[na + nb] = 0;
     s->length = na + nb;
-    return objc_autorelease(s);
+    return objc_autorelease(objex_value_intern(s));
 }
 
 + (NSString *)stringWithUTF8String:(const char *)text

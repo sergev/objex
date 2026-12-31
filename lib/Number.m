@@ -12,7 +12,7 @@ static NSNumber *make(long long whole, double real, BOOL isReal)
     n->whole = whole;
     n->real = real;
     n->isReal = isReal;
-    return objc_autorelease(n);
+    return objc_autorelease(objex_value_intern(n));
 }
 
 + (NSNumber *)numberWithChar:(char)v { return make(v, v, NO); }
@@ -42,18 +42,17 @@ static NSNumber *make(long long whole, double real, BOOL isReal)
     if (![other isKindOf:[NSNumber class]])
         return NO;
     NSNumber *n = other;
-    if (isReal || n->isReal)
-        return real == n->real;
-    return whole == n->whole;
+    if (isReal != n->isReal)
+        return NO;
+    return isReal ? real == n->real : whole == n->whole;
 }
 
-// Equal numbers have equal hashes, whole or real.
 - (NSUInteger)hash
 {
-    double d = real;
-    if (d == (long long)d)
-        return (NSUInteger)(long long)d * 0x9E3779B97F4A7C15u;
-    return hash_bytes(&d, sizeof d);
+    if (!isReal)
+        return (NSUInteger)whole * 0x9E3779B97F4A7C15u;
+    double d = real == 0 ? 0 : real; // -0.0 equals 0.0
+    return hash_bytes(&d, sizeof d) + 1;
 }
 
 @end

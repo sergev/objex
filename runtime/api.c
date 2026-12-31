@@ -40,6 +40,43 @@ int objex_conforms(Class cls, struct objc_protocol *want)
 
 const char *objex_protocol_name(struct objc_protocol *p) { return p->name; }
 
+// The library's +[Object all]: the live instances of a class and of its
+// subclasses (docs/Semantics.md §4), as an Array.
+id objex_all(Class cls)
+{
+    struct class_info *want = info_of(cls);
+    if (!want || want->meta)
+        objex_fault("all: not a class");
+    id *list = 0;
+    size_t count = 0, cap = 0;
+    for (uintptr_t i = 0;; i++) {
+        struct chunk *c = objex_chunks[i];
+        if (!c)
+            break;
+        if (!objex_class_kind_of(c->cls, cls))
+            continue;
+        for (uint32_t row = 0; row < c->used; row++) {
+            struct side *s = &c->side[row];
+            if (s->rc == 0 || (s->flags & SIDE_DYING))
+                continue;
+            if (count == cap) {
+                cap = cap ? cap * 2 : 64;
+                list = realloc(list, cap * sizeof *list);
+            }
+            list[count++] = c->base + (size_t)row * c->stride;
+        }
+    }
+    objex_consult_members(cls);
+    Class array = objex_class_named("NSArray");
+    SEL sel = objex_sel("arrayWithObjects:count:");
+    IMP imp = array ? objex_class_lookup(array->isa, sel) : 0;
+    if (!imp)
+        objex_fault("all: the library has no Array");
+    id result = ((id (*)(id, SEL, id *, size_t))imp)(array, sel, list, count);
+    free(list);
+    return result;
+}
+
 // ---- The text of the strings the compiler makes (§5.7) ----
 
 static struct map texts; // constant or small string -> UTF-8 text
@@ -101,4 +138,10 @@ const char *objex_constant_text(struct objc_constant_string *s)
     *q = 0;
     map_put(&texts, (uintptr_t)s, (uintptr_t)text);
     return text;
+}
+
+// For tests and debugging: the reference count of a heap object.
+long objex_retain_count(id obj)
+{
+    return obj && !is_tagged(obj) && in_heap(obj) ? (long)side_of(obj)->rc : -1;
 }

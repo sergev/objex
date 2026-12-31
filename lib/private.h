@@ -15,6 +15,12 @@ const char *objex_small_text(id string);
 const char *objex_constant_text(id string);
 void objex_fault(const char *fmt, ...) __attribute__((noreturn));
 
+// Takes a new Value the caller owns and returns the Value of that content,
+// owned: the same object, or an equal one made before (then the new one is
+// released).
+id objex_value_intern(id value);
+id objex_all(Class cls);
+
 id objc_retain(id obj);
 void objc_release(id obj);
 id objc_autorelease(id obj);

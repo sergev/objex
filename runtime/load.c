@@ -108,6 +108,12 @@ void __objc_load(struct objc_init *init)
             objex_realize(*p);
     }
 
+    // The strings the compiler laid out are Values: each is the string
+    // of its content, for those made later.
+    for (struct objc_constant_string *s = init->str_begin; s < init->str_end; s++)
+        if (s->isa && s->isa->extra_data)
+            objex_value_register(s);
+
     for (Class *p = init->cls_begin; p < init->cls_end; p++)
         if (*p)
             objex_call_load(*p);

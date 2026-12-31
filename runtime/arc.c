@@ -15,7 +15,7 @@ id objc_retain(id obj)
     if (in_heap(obj)) {
         struct side *s = side_of(obj);
         if (s->rc == 0)
-            objex_fault("retain of a dead object at %p", obj);
+            objex_fault("retain of a dead object of class %s", chunk_of(obj)->cls->name);
         s->rc++;
     } else if (objex_is_block(obj)) {
         // Counts a block that was copied; a block on the stack stays
@@ -32,7 +32,7 @@ void objc_release(id obj)
     if (in_heap(obj)) {
         struct side *s = side_of(obj);
         if (s->rc == 0)
-            objex_fault("release of a dead object at %p", obj);
+            objex_fault("release of a dead object of class %s", chunk_of(obj)->cls->name);
         if (--s->rc == 0 && !(s->flags & SIDE_DYING))
             dealloc(obj);
     } else if (objex_is_block(obj)) {
@@ -65,6 +65,8 @@ static void dealloc(id obj)
         objex_forget(obj);
     if (s->flags & SIDE_SEEN)
         objex_died();
+    if (s->flags & SIDE_FROZEN)
+        objex_value_gone(obj);
 
     SEL sel = objex_sel("dealloc");
     IMP imp = objex_class_lookup(cls, sel);
@@ -162,6 +164,20 @@ void objex_pool_cut(size_t depth)
 }
 
 void objc_autoreleasePoolPop(void *token) { objex_pool_cut((size_t)token - 1); }
+
+// Objects autoreleased while no pool is open would live for ever. They
+// are released when a moment ends at the top of the program: code
+// compiled with ARC owns what it still uses.
+void objex_pool_drain(void)
+{
+    if (mark_count)
+        return;
+    settle();
+    while (pool_count) {
+        objc_release(pool[--pool_count]);
+        settle();
+    }
+}
 
 id objc_autoreleaseReturnValue(id obj)
 {

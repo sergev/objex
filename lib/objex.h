@@ -11,10 +11,12 @@ typedef signed char BOOL;
 #define nil ((id)0)
 #define Nil ((Class)0)
 
-@class NSString, Protocol;
+@class NSString, NSArray, Protocol;
 
-// A class that adopts Value makes objects that cannot change
-// (docs/Semantics.md §11).
+// A class that adopts Value makes objects that cannot change, and of
+// which there is one for each content (docs/Semantics.md §11). The object
+// may be changed until its init returns. It is compared by -isEqual: and
+// -hash if the class defines them, else by its ivars.
 @protocol Value
 @end
 
@@ -24,6 +26,8 @@ __attribute__((objc_root_class))
 + (instancetype)new;
 - (instancetype)init;
 - (void)dealloc;
+// The live instances of this class and of its subclasses.
++ (NSArray *)all;
 + (Class)class;
 - (Class)class;
 + (Class)superclass;
@@ -117,7 +121,8 @@ __attribute__((objc_root_class))
 @property (readonly) int intValue;
 @property (readonly) double doubleValue;
 @property (readonly) BOOL boolValue;
-// Whether the number was made from a float or a double.
+// Whether the number was made from a float or a double. @1 and @1.0 are
+// different numbers.
 @property (readonly) BOOL isReal;
 @end
 

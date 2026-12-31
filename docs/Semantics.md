@@ -8,12 +8,10 @@ Objective-C and the compiled code is what
 new. References written R§6.1 point into that document; plain §6 is a
 section of this one.
 
-The runtime in [runtime/](../runtime/) has this meaning in part. Done:
-objects (§4), questions and changes (§5), remembering (§6), the rule of
-§7, moments (§8), failure (§9), keepers (§10), worlds and undo (§12).
-Not yet: deferred changes (§8), Values made one by content (§11), the
-set of a class's instances (§4). §14 lists what is still open in the
-design.
+The runtime in [runtime/](../runtime/) and the library in
+[lib/](../lib/) have this meaning; the tests in
+[tests/run/](../tests/run/) show it. §14 lists the limits and what is
+still open in the design.
 
 ## 1. The idea
 
@@ -115,13 +113,20 @@ the methods of that object. `o->ivar` on another object, and `@public`
 ivars, are outside the language. This rule is what lets the runtime treat
 the object as the unit of change (§6).
 
-**A class is the set of its instances.** `[Account all]` answers a
-collection of the live instances of `Account` and its subclasses, usable
-with `for…in`. A question that enumerates it depends on the class's
-membership, which has a revision of its own.
+**A class is the set of its instances.** `[Account all]` answers an
+`Array` of the live instances of `Account` and its subclasses. A question
+or a keeper that asks for it depends on which instances there are: when
+one is made or ends, it is no longer true. Keepers run when a moment
+ends (§8), so a keeper learns of a new instance at the end of the next
+moment, which is commonly the one that fills the instance in.
+
+Instances are not kept apart by world (§12): an object made in a world is
+in the set everywhere.
 
 Objects live by reference counting, as the compiler arranges it (R§7). The
-set of instances does not keep an object alive.
+set of instances does not keep an object alive, though the `Array` does
+while it lives. Objects autoreleased while no pool is open are released
+when a moment ends at the top of the program.
 
 ## 5. Questions and changes
 
@@ -255,9 +260,11 @@ When a moment ends:
 Inside an open moment a question sees the changes made so far, and its
 answer is not remembered.
 
-A **deferred change** is a `oneway void` message. It is put in a queue and
-its method runs after the open moment ends. A keeper uses it to answer a
-change with another change in an orderly way.
+A **deferred change** is a `oneway void` message (R§5.8). Sent inside a
+moment, it is put in a queue with its arguments, and sent when the moment
+has ended and the keepers have run, as a moment of its own. If the change
+that sent it fails, it is not sent. Sent outside any moment, it runs at
+once.
 
 `@autoreleasepool` is not a moment. It only ends the life of autoreleased
 objects, as it always did. The compiler emits nothing for an exception
@@ -330,25 +337,55 @@ change of an item that leaves the total alone does not run it.
 @interface Money : Object <Value>
 @property (readonly) long cents;
 @property (readonly) String *currency;
+- (instancetype)initWithCents:(long)cents currency:(String *)currency;
 @end
 ```
 
-A class that adopts the protocol `Value` makes objects that cannot change.
-The protocol list of the class (R§5.3) tells the runtime. When the `init`
-of a Value returns, the runtime compares its ivars with those of the
-existing instances, using the ivar list (R§5.2): scalars by bytes, object
-references by identity. If an equal one exists, that one is returned in
-place of the new object. A change sent to a Value after that is a fault.
+A class that adopts the protocol `Value` makes objects that cannot change,
+and of which there is one for each content. The protocol list of the
+class (R§5.3) tells the runtime.
 
-So two Values with equal content are one object, and comparing answers by
-identity (§6) is exact for them. A question that works out a new list
-equal to the old one has not changed its answer.
+**Making.** A Value is being made until its `init` returns: the outermost
+one, if one `init` calls another. Until then it may be changed, by its
+own methods. When the `init` returns, the runtime looks for an equal
+Value. If there is one, `init` returns that one and the new object is
+released; if not, the new object is the Value of its content from now on.
+A change sent to it after that is a fault.
 
-Numbers, strings, arrays and dictionaries are Values, as are their
-literals `@42`, `@"…"`, `@[…]`, `@{…}` (R§5.7, R§6.5). The compiler fixes
-the class names of literals; the library gives them the names `Number`,
-`String`, `Array` and `Dictionary` with `@compatibility_alias` (R§5.5). A
-collection is altered by answering a new one: `[items with:i]`.
+**Equal.** A class that defines `-isEqual:` and `-hash` is compared by
+them. Any other is compared by its ivars, from the ivar list (R§5.2):
+numbers by their bytes, the objects it names by identity. Since those
+objects are commonly Values themselves, identity is enough.
+
+So two Values with equal content are one object, and comparing by `==`
+is exact for them. Three things follow:
+
+- A question whose new answer is a Value equal to the old one has not
+  changed its answer (§6).
+- A Value as an argument makes the same question each time (§6). The
+  remembered answer keeps that Value alive, so that an equal one made
+  later is the same object.
+- A change that stores an equal Value changes the object, but the
+  questions about it come out the same, and the work stops there.
+
+A Value lives while something refers to it. One that has ended and is
+made again is a new object.
+
+**The library's Values.** Numbers, strings, arrays and dictionaries are
+Values, as are their literals `@42`, `@"…"`, `@[…]`, `@{…}` (R§5.7,
+R§6.5). The compiler fixes the class names of literals; the library gives
+them the names `Number`, `String`, `Array` and `Dictionary` with
+`@compatibility_alias` (R§5.5). A collection is altered by answering a
+new one: `[items with:i]`.
+
+- A string made at run time is the same object as the literal with that
+  text. Up to 8 ASCII characters are packed into the pointer, as the
+  compiler packs them; a longer one is found among the strings the
+  compiler laid out, which the runtime enters at load.
+- `@1` and `@1.0` are two numbers: one is whole and one is not.
+- The compiler warns of `==` between literals
+  (`-Wobjc-literal-compare`, `-Wobjc-string-compare`). In objex the
+  comparison is sound.
 
 ## 12. Worlds
 
@@ -451,16 +488,17 @@ the moment again. A new moment ends what can be done again.
 | `objc_msg_lookup_super` (R§6.3) | a lookup only |
 | `__objc_load`, class structures (R§4, R§5.1) | builds the class tables, method tables and row layouts |
 | ivar offset variables (R§5.2) | set at load to the runtime's layout |
-| ivar lists (R§5.2) | the row's fields: for copies of a state, and for comparing Values |
+| ivar lists (R§5.2) | the row's layout, and which ivars own objects: for copies of a state, and for comparing Values |
 | protocol lists (R§5.3) | `Value` |
 | `objc_sync_enter`, `objc_sync_exit` (R§10) | open and end a moment; enter and leave a world |
 | `objc_exception_throw`, `objc_begin_catch` (R§9) | count the exceptions in flight, which tells an exit by exception from another |
 | `objc_autoreleasePoolPush`, `Pop` (R§7.4) | as before: the life of autoreleased objects |
 | `objc_loadWeak`, `objc_loadWeakRetained` (R§7.3) | a read that records a dependency |
 | `objc_retain`, `objc_release`, `objc_storeStrong`, … (R§7.2) | reference counts, kept beside the rows |
-| `countByEnumeratingWithState:objects:count:` (R§12) | the set of a class's instances; Value collections |
+| `countByEnumeratingWithState:objects:count:` (R§12) | going over an `Array` or the keys of a `Dictionary` |
+| constant strings (R§5.7) | entered at load as the Values of their text |
 | `@compatibility_alias` (R§5.5) | the library's names for the literal classes |
-| `oneway` (R§5.8) | a deferred change |
+| `oneway` (R§5.8) | a deferred change (§8) |
 | `in`, `out`, `inout`, `bycopy`, `byref` (R§5.8) | reserved |
 
 Categories keep their meaning, and gain a use: a module can add questions

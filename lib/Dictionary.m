@@ -16,14 +16,17 @@ static NSUInteger find(NSDictionary *d, id key)
     return d->count;
 }
 
-// A dictionary with room for n pairs, and none yet.
+// A dictionary with room for n pairs, and none yet. The caller owns it,
+// fills it, and gives it out with made().
 static NSDictionary *empty(NSUInteger n)
 {
     NSDictionary *d = objex_alloc([NSDictionary class]);
     d->keys = malloc((n + 1) * sizeof(id));
     d->objects = malloc((n + 1) * sizeof(id));
-    return objc_autorelease(d);
+    return d;
 }
+
+static NSDictionary *made(NSDictionary *d) { return objc_autorelease(objex_value_intern(d)); }
 
 // A later pair with a key that is already there replaces the object.
 static void put(NSDictionary *d, id key, id object)
@@ -49,7 +52,7 @@ static void put(NSDictionary *d, id key, id object)
     NSDictionary *d = empty(n);
     for (NSUInteger i = 0; i < n; i++)
         put(d, ks[i], objs[i]);
-    return d;
+    return made(d);
 }
 
 - (void)dealloc
@@ -77,7 +80,7 @@ static void put(NSDictionary *d, id key, id object)
     for (NSUInteger i = 0; i < count; i++)
         put(d, keys[i], objects[i]);
     put(d, key, object);
-    return d;
+    return made(d);
 }
 
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)state

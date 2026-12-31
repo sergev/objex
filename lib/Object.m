@@ -9,6 +9,8 @@
 // The runtime ends the ivars and frees the object after this returns.
 - (void)dealloc {}
 
++ (NSArray *)all { return objex_all(self); }
+
 + (Class)class { return self; }
 - (Class)class { return objex_class_of(self); }
 + (Class)superclass { return objex_superclass(self); }

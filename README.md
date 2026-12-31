@@ -90,24 +90,26 @@ compiler, and the runtime author gets full control over semantics.
 ## Status
 
 The runtime in [runtime/](runtime/) and the library in [lib/](lib/) run
-programs with the new meaning, in part:
+programs with the new meaning:
 
 - objects as headerless rows in per-class tables, with the class found
   from the address, and reference counts and revisions kept beside the
   rows;
 - questions remembered with what they consulted, and asked again only
   when that has changed; answers that come out the same stop the work;
-- changes, moments, keepers, and faults for a change inside a question
-  or a question that asks itself;
+- changes, moments, keepers, deferred changes, and faults for a change
+  inside a question or a question that asks itself;
 - failed changes and failed moments undone; worlds, searches written as
   questions, and undo of past moments;
+- Values, one object for each content; a class as the set of its
+  instances;
 - under it, the usual machinery: categories, ARC, `__weak`, blocks,
   exceptions, and the literals' classes `Number`, `String`, `Array`,
   `Dictionary`.
 
-Still to come: Values made one by content, the set of a class's
-instances, deferred changes. Not supported: Objective-C++, threads, and
-targets other than aarch64 Linux.
+Not supported: Objective-C++, threads, and targets other than aarch64
+Linux. [docs/Semantics.md](docs/Semantics.md) lists the limits and what
+is open in the design.
 
 `make test` runs two kinds of tests:
 

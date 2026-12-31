@@ -52,6 +52,8 @@ struct method_info {
     uint8_t callable;     // the runtime can call it: it knows where the arguments are
     uint8_t rememberable; // and can compare them, and keep the result
     uint8_t plain_setter; // written by the compiler: it only stores an ivar
+    uint8_t deferred;     // oneway void: runs after the open moment
+    uint8_t init;         // of the init family
     uint8_t ret;
     uint32_t ret_size;
     uint8_t argc, nint, nfp, nstack;
@@ -250,8 +252,7 @@ static int is_machinery(Class owner)
     for (int i = 0; names[i]; i++)
         if (!strcmp(owner->name, names[i]))
             return 1;
-    Class cls = objex_class_named(owner->name); // the class, if owner is a metaclass
-    return cls && objex_is_value(cls);
+    return 0;
 }
 
 static struct map described; // struct objc_method * -> struct method_info *
@@ -265,7 +266,10 @@ struct method_info *objex_describe(Class owner, struct objc_method *method)
     map_put(&described, (uintptr_t)method, (uintptr_t)m);
     m->name = method->sel->name;
 
+    // V before the return type is oneway (docs/ObjC_Runtime.md §5.8).
     const char *t = skip_qualifiers(method->types);
+    m->deferred = memchr(method->types, 'V', t - method->types) != 0;
+    m->init = in_family(m->name, "init");
     struct type ret;
     char first = *t;
     t = parse_type(t, &ret);
@@ -339,10 +343,11 @@ struct method_info *objex_describe(Class owner, struct objc_method *method)
 
 // ---- Answers ----
 
-// What an answer consulted: an object in a revision, or another answer.
+// What an answer consulted: an object in a revision, another answer, or
+// the set of a class's instances.
 struct dep {
-    uintptr_t target; // an object, or an entry with bit 0 set
-    uint64_t stamp;   // the revision, or the entry's changed_at
+    uintptr_t target; // an object; an entry, with bit 0 set; a class, with bit 1 set
+    uint64_t stamp;   // the revision; the entry's changed_at; the class's members
 };
 
 struct deps {
@@ -383,6 +388,7 @@ struct entry {
     struct entry *next;      // in the table's bucket
     struct entry *neighbour; // the next entry about the same receiver
     uint32_t refs;           // the table, and each dep that names the entry
+    uint8_t held;            // bit i: the entry holds a reference to ints[i], a Value
     uint8_t state;
     struct method_info *m;
     IMP imp;
@@ -446,6 +452,15 @@ static struct entry *find_entry(const struct key *k, int create)
         e->neighbour = (struct entry *)map_get(&by_receiver, (uintptr_t)k->receiver);
         map_put(&by_receiver, (uintptr_t)k->receiver, (uintptr_t)e);
         st->flags |= SIDE_ASKED;
+    }
+    // A Value among the arguments is kept alive with the entry, so that
+    // an equal Value made later is this one, and the same question.
+    for (int i = 0; i < MAX_INT; i++) {
+        id arg = (id)k->ints[i];
+        if (k->born[i] && (side_of(arg)->flags & SIDE_FROZEN)) {
+            objc_retain(arg);
+            e->held |= 1 << i;
+        }
     }
     return e;
 }
@@ -545,6 +560,10 @@ void objex_forget(id obj)
         free(e->mem);
         e->mem = 0;
         drop_deps(&e->deps);
+        for (int i = 0; i < MAX_INT; i++)
+            if (e->held & 1 << i)
+                objc_release((id)e->key.ints[i]);
+        e->held = 0;
         entry_unref(e);
         e = next;
     }
@@ -645,6 +664,28 @@ void objex_consult(id obj)
         consult(top, obj, st);
 }
 
+// The frame went over the instances of a class ([Account all]): it
+// depends on which there are.
+void objex_consult_members(Class cls)
+{
+    struct class_info *info = info_of(cls);
+    info->watched = 1;
+    if (top)
+        add_dep(top, (uintptr_t)cls | 2, info->members);
+}
+
+// An instance was made or ended.
+void objex_members_changed(Class cls)
+{
+    for (; cls; cls = cls->super_class) {
+        struct class_info *info = info_of(cls);
+        if (info->watched) {
+            info->members = ++objex_stamp;
+            epoch++;
+        }
+    }
+}
+
 // The frame used an answer.
 static void consult_entry(struct frame *f, struct entry *e)
 {
@@ -657,6 +698,8 @@ static void consult_entry(struct frame *f, struct entry *e)
             struct dep *dep = &e->deps.list[i];
             if (dep->target & 1) {
                 consult_entry(f, (struct entry *)(dep->target & ~(uintptr_t)1));
+            } else if (dep->target & 2) {
+                add_dep(f, dep->target, dep->stamp);
             } else {
                 struct side *st = state_of((id)dep->target);
                 if (st)
@@ -714,6 +757,10 @@ static int deps_current(struct deps *d)
             if (!valid(e) && !replay(e))
                 return 0;
             if (e->changed_at != dep->stamp)
+                return 0;
+        } else if (dep->target & 2) {
+            Class cls = (Class)(dep->target & ~(uintptr_t)3);
+            if (info_of(cls)->members != dep->stamp)
                 return 0;
         } else {
             struct side *st = state_of((id)dep->target);
@@ -970,6 +1017,86 @@ static void ask(struct image *img, struct method_info *m, IMP imp)
     }
 }
 
+// ---- Deferred changes ----
+
+// A oneway void message sent inside a moment (docs/Semantics.md §8): it
+// is kept with its arguments, and sent when the moment has ended.
+struct deferred {
+    struct image img;
+    struct method_info *m;
+    struct world *world;
+    uint64_t stack[MAX_ARGS];
+};
+
+static struct deferred *queue;
+static size_t queue_count, queue_cap;
+static int sending_deferred; // the next send is one of these: it is not put off again
+
+static void hold_arguments(struct deferred *d, int hold)
+{
+    id receiver = (id)d->img.x[0];
+    hold ? (void)objc_retain(receiver) : objc_release(receiver);
+    int ni = 0, ns = 0;
+    for (int i = 0; i < d->m->argc; i++) {
+        struct arg a = d->m->args[i];
+        if (a.cls == ARG_FP)
+            continue;
+        uint64_t v = ni < MAX_INT ? d->img.x[2 + ni++] : d->stack[ns++];
+        if (a.cls == ARG_OBJ)
+            hold ? (void)objc_retain((id)v) : objc_release((id)v);
+    }
+}
+
+static void defer(struct image *img, void *sp, struct method_info *m)
+{
+    if (queue_count == queue_cap) {
+        queue_cap = queue_cap ? queue_cap * 2 : 16;
+        queue = realloc(queue, queue_cap * sizeof *queue);
+    }
+    struct deferred *d = &queue[queue_count++];
+    d->img = *img;
+    d->m = m;
+    d->world = current;
+    memcpy(d->stack, sp, m->nstack * 8);
+    hold_arguments(d, 1);
+}
+
+// The deferred changes put off since the mark are forgotten: the change
+// that sent them failed.
+static void drop_deferred(size_t mark)
+{
+    while (queue_count > mark)
+        hold_arguments(&queue[--queue_count], 0);
+}
+
+id objc_msgSend(id self, SEL op, ...);
+
+// Sends the deferred changes of this world, each a moment of its own, in
+// the order they were sent. Returns what one of them threw; the rest stay
+// for the next moment.
+static id send_deferred(void)
+{
+    for (size_t i = 0; i < queue_count;) {
+        if (queue[i].world != current) {
+            i++;
+            continue;
+        }
+        struct deferred d = queue[i];
+        memmove(&queue[i], &queue[i + 1], (--queue_count - i) * sizeof *queue);
+        // The call leaves its result in the image: send a copy, and keep
+        // the arguments to release them.
+        struct image img = d.img;
+        sending_deferred = 1;
+        id thrown = objex_run((IMP)objc_msgSend, &img, d.stack, d.m->nstack * 8);
+        sending_deferred = 0;
+        hold_arguments(&d, 0);
+        if (thrown)
+            return thrown;
+        i = 0; // the send may have put more off, or sent some
+    }
+    return 0;
+}
+
 // ---- Moments ----
 
 static int moment_depth;   // open moments, one inside another
@@ -1119,11 +1246,27 @@ static void moment_end(int failed)
     if (--moment_depth > 0)
         return;
     moment_depth = 0;
-    if (failed)
+    if (failed) {
         undo_to(0);
+        for (size_t i = queue_count; i-- > 0;) {
+            if (queue[i].world == current) {
+                hold_arguments(&queue[i], 0);
+                memmove(&queue[i], &queue[i + 1], (--queue_count - i) * sizeof *queue);
+            }
+        }
+    }
     commit();
-    if (!in_keeper_pass)
-        run_keepers();
+    if (in_keeper_pass)
+        return;
+    run_keepers();
+    static int sending;
+    if (queue_count && !sending) {
+        sending = 1;
+        id thrown = send_deferred();
+        sending = 0;
+        if (thrown)
+            objex_throw_owned(thrown);
+    }
 }
 
 // A change whose arguments the runtime cannot copy is not called from a
@@ -1571,6 +1714,11 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
     // changes are the question's own affair: they are gone when it leaves
     // the world.
     int outermost = moment_depth == 0;
+    if (m->deferred && m->callable && !outermost && !sending_deferred) {
+        defer(img, sp, m);
+        return 0;
+    }
+    sending_deferred = 0;
     if (!m->callable) {
         // Entered by a jump: the runtime cannot undo it by itself.
         make_dirty(receiver, st);
@@ -1591,7 +1739,7 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
         objc_autoreleasePoolPush();
         moment_begin();
     }
-    size_t mark = log_mark, here = dirty_count;
+    size_t mark = log_mark, here = dirty_count, put_off = queue_count;
     uint64_t since = log_since;
     log_mark = here;
     log_since = objex_stamp;
@@ -1599,14 +1747,41 @@ static IMP change(struct image *img, void *sp, struct side *st, struct method_in
     id thrown = objex_run(imp, img, sp, m->nstack * 8);
     log_mark = mark;
     log_since = since;
-    if (thrown)
+    if (thrown) {
         undo_to(here);
+        drop_deferred(put_off);
+    }
     if (outermost) {
         moment_end(0);
         objex_pool_cut(pools);
+        if (!top && !current)
+            objex_pool_drain();
     }
     if (thrown)
         objex_throw_owned(thrown);
+    return 0;
+}
+
+// A message to an instance of a Value class (docs/Semantics.md §11).
+// The object is made when its outermost init returns: it is frozen then,
+// and if an equal Value exists, init returns that one. Until then it may
+// be changed; after, a change is a fault. Its questions are plain calls.
+static IMP value_send(struct image *img, void *sp, struct side *st, struct method_info *m,
+                      IMP imp)
+{
+    id receiver = (id)img->x[0];
+    if (m->kind == KIND_CHANGE && (st->flags & SIDE_FROZEN) && !(st->flags & SIDE_DYING))
+        objex_throw_fault("a change to a Value: -[%s %s]", class_name_of(receiver), m->name);
+    if (!m->init || !m->callable || (st->flags & (SIDE_FROZEN | SIDE_INIT)))
+        return imp;
+    st->flags |= SIDE_INIT;
+    id thrown = objex_run(imp, img, sp, m->nstack * 8);
+    // The receiver may be gone: an init may release it and return another.
+    if (in_heap(receiver) && side_of(receiver)->rc)
+        side_of(receiver)->flags &= ~SIDE_INIT;
+    if (thrown)
+        objex_throw_owned(thrown);
+    img->x[0] = (uint64_t)objex_value_intern((id)img->x[0]);
     return 0;
 }
 
@@ -1620,12 +1795,18 @@ IMP objex_dispatch(struct image *img, void *sp)
     const struct cache_entry *found = objex_lookup(receiver, (SEL)img->x[1]);
     IMP imp = found->imp;
     struct method_info *m = found->m;
-    if (m->kind == KIND_PLAIN || m->kind == KIND_CONSTRUCTOR)
+    if (m->kind == KIND_PLAIN)
         return imp;
     struct side *st = state_of(receiver);
     if (!st)
         return imp; // an object that cannot change
-    if (in_heap(receiver) && objex_is_value(chunk_of(receiver)->cls))
+    if (in_heap(receiver)) {
+        if (objex_is_value(chunk_of(receiver)->cls))
+            return value_send(img, sp, st, m, imp);
+    } else if (objex_is_value((Class)receiver)) {
+        return imp; // a Value class: what it makes is one object for each content anyway
+    }
+    if (m->kind == KIND_CONSTRUCTOR)
         return imp;
     if (m->kind == KIND_CHANGE)
         return change(img, sp, st, m, imp);

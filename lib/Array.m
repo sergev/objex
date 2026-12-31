@@ -15,7 +15,7 @@ static NSArray *make(const id *from, NSUInteger n, id extra)
     if (extra)
         a->items[n++] = objc_retain(extra);
     a->count = n;
-    return objc_autorelease(a);
+    return objc_autorelease(objex_value_intern(a));
 }
 
 + (NSArray *)arrayWithObjects:(const id[])objects count:(NSUInteger)n
