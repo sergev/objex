@@ -66,7 +66,7 @@ void objex_free_row(id obj);
 
 // ---- Classes (class.c) ----
 
-struct method_info; // kept.c
+struct method_info; // kept.h
 
 struct cache_entry {
     const char *name;
@@ -128,7 +128,7 @@ void map_remove(struct map *m, uintptr_t key);
 
 void objex_fault(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
-// ---- Questions and changes (kept.c) ----
+// ---- Questions and changes (kept.h has what only those parts share) ----
 
 extern uint64_t objex_stamp; // the last stamp given: to a birth, a revision, an answer
 

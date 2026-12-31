@@ -2,7 +2,7 @@
 // runtime makes when it must get control back after a method.
 //
 // The caller has set up the call as if it called the method itself. The
-// argument registers are saved as a struct image (kept.c) and given to
+// argument registers are saved as a struct image (kept.h) and given to
 // objex_dispatch, which either names the method to jump to, with the
 // arguments as they were, or has put a result in the image.
 //

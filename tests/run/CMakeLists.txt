@@ -45,14 +45,16 @@ set(OBJEX_RUN "${run_default}" CACHE STRING "Command that runs a static aarch64 
 # frames, so it has unwind tables.
 set(RUNTIME_DIR ${CMAKE_SOURCE_DIR}/runtime)
 set(runtime_sources util.c heap.c class.c load.c arc.c weak.c property.c block.c
-    exception.c misc.c api.c kept.c state.c value.c msgsend_aarch64.S)
+    exception.c misc.c api.c state.c value.c
+    method.c answer.c moment.c world.c dispatch.c msgsend_aarch64.S)
 set(runtime_objects)
 foreach(src ${runtime_sources})
     set(obj ${RUN_DIR}/runtime_${src}.o)
     add_custom_command(OUTPUT ${obj}
         COMMAND ${ZIG} cc -target ${RUN_TARGET} -O2 -g -funwind-tables -Wall -Werror
                 -Wno-unused-parameter -c ${RUNTIME_DIR}/${src} -o ${obj}
-        DEPENDS ${RUNTIME_DIR}/${src} ${RUNTIME_DIR}/abi.h ${RUNTIME_DIR}/runtime.h)
+        DEPENDS ${RUNTIME_DIR}/${src} ${RUNTIME_DIR}/abi.h ${RUNTIME_DIR}/runtime.h
+                ${RUNTIME_DIR}/kept.h)
     list(APPEND runtime_objects ${obj})
 endforeach()
 
